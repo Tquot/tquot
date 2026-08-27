@@ -510,6 +510,8 @@ async function searchFlightsApi(
   apiOrigin = "",
   cookieHeader?: string,
 ): Promise<FlightOption[]> {
+  const { origin, destination, date, adults } = params;
+  console.log("[searchFlightsApi] calling", { origin, destination, date, adults });
   const data = await postSearchApi<{ flights?: FlightOption[]; fallback?: boolean }>(
     "/api/search-flights-duffel",
     {
@@ -1280,6 +1282,7 @@ async function buildFlightsFromApiOrMock(params: {
     cookieHeader,
   } = params;
   const adults = pax.adults;
+  console.log("[buildFlights] called with", { origin, destination, dates, adults });
 
   if (shouldSkipFlightSearch(origin, destination)) {
     console.log("[buildQuote] skipping flights — same origin and destination", {
