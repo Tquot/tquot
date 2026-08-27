@@ -64,6 +64,7 @@ export async function POST(request: Request) {
   }
 
   const { origin, destination, date, adults, locale: bodyLocale } = body;
+  console.log("[duffel] request received", { origin, destination, date, adults });
   const locale = resolveDuffelLocale({
     bodyLocale,
     acceptLanguage: request.headers.get("accept-language"),
@@ -104,6 +105,8 @@ export async function POST(request: Request) {
       date,
       adults: adultCount,
     });
+
+    console.log("[duffel] response", { status: result.status, ok: result.ok });
 
     console.log("[search-flights-duffel] Duffel response", {
       status: result.status,
