@@ -137,6 +137,7 @@ export function informalV2ToBuildInput(
   const v1 = v2LegToParsedTripInput(leg, parsed, 0, { includeFlights });
 
   const trip: TripRequest = {
+    status: "ready",
     destination: v1.destination,
     origin: v1.origin,
     departureDate: v1.dates.start,
