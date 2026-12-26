@@ -1,3 +1,4 @@
+import { getAuthenticatedUser } from "@/app/api/parser/_auth";
 import { NextResponse } from "next/server";
 import { getCityIATA } from "@/lib/airports";
 
@@ -521,6 +522,9 @@ function fallbackFlights(message: string, origin: string, destination: string) {
 }
 
 export async function POST(request: Request) {
+  const auth = await getAuthenticatedUser();
+  if (auth.response) return auth.response;
+
   const rapidApiKey = process.env.RAPIDAPI_KEY;
 
   let body: SearchFlightsRequest;

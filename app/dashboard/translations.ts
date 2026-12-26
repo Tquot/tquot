@@ -285,8 +285,7 @@ const es = {
   inventoryImportError: "No se pudo importar el archivo.",
   defaultQuoteRequest:
     "2 adultos, viaje a Ribadesella del 15 al 18 de junio. Hotel boutique con desayuno. Vuelos desde Madrid.",
-  defaultAgentNotes:
-    "Cliente premium. Priorizar flexibilidad en vuelos y habitación con vistas.",
+  defaultAgentNotes: "",
   pdfNoNotes: "Sin notas adicionales.",
   pdfClientService: "Servicio",
   pdfClientProvider: "Proveedor",
@@ -1225,8 +1224,7 @@ const en: Record<keyof typeof es, string> = {
   inventoryImportError: "Could not import file.",
   defaultQuoteRequest:
     "2 adults, trip to Ribadesella June 15–18. Boutique hotel with breakfast. Flights from Madrid.",
-  defaultAgentNotes:
-    "Premium client. Prioritize flight flexibility and a room with a view.",
+  defaultAgentNotes: "",
   pdfNoNotes: "No additional notes.",
   pdfClientService: "Service",
   pdfClientProvider: "Provider",

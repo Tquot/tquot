@@ -29,6 +29,8 @@ export function mapSnapshotToPremiumQuote(
   meta: QuoteRowMeta,
 ): PremiumPdfQuote {
   let cursorDate = String(meta.departure_date);
+  // Las fotos de Google no llegan al cliente salvo que la agencia lo active
+  const livePhotos = process.env.LIVE_CLIENT_PHOTOS === "on";
 
   const hotels: PremiumPdfHotel[] = itemsForPricing(snapshot.hotels).map(
     (item) => {
@@ -36,8 +38,8 @@ export function mapSnapshotToPremiumQuote(
       const ctx = parseHotelContextFromTitle(item.title);
       const nights =
         mapped?.nights ?? parseHotelNightsFromTitle(item.title) ?? 1;
-      const checkIn = cursorDate;
-      const checkOut = addDaysIso(checkIn, nights);
+      const checkIn = item.stay?.checkIn ?? cursorDate;
+      const checkOut = item.stay?.checkOut ?? addDaysIso(checkIn, nights);
       cursorDate = checkOut;
 
       const base = mapped ?? {
@@ -55,9 +57,13 @@ export function mapSnapshotToPremiumQuote(
       return {
         ...base,
         name: base.name,
-        imageUrl: item.imageUrl ?? base.imageUrl,
+        imageUrl:
+          item.agentInfo && !livePhotos
+            ? undefined
+            : (item.imageUrl ?? base.imageUrl),
         description: item.description ?? base.description,
-        boardCode: base.boardCode ?? "RO",
+        // El precio de internet no indica régimen: mejor nada que un dato falso
+        boardCode: base.boardCode ?? (item.agentInfo ? undefined : "RO"),
         checkIn,
         checkOut,
         destination: ctx.location ?? meta.destination,
@@ -69,16 +75,19 @@ export function mapSnapshotToPremiumQuote(
     (item) => {
       const mapped = quoteItemToFlight(item);
       const fd = item.flightDetails;
+      // El cliente lee ciudades, no códigos de aeropuerto: "Compañía · Madrid → Córdoba · ida y vuelta"
+      const cities = item.agentInfo ? item.title.split(" · ").at(-2)?.split(" → ") : undefined;
       return {
         id: item.id,
         legId: mapped?.legId ?? "leg-1",
         carrier: mapped?.carrier ?? item.provider.slice(0, 2).toUpperCase(),
         carrierName: mapped?.carrierName ?? fd?.airline ?? item.provider,
-        price: item.finalPrice,
+        // El PDF del agente lo muestra como "Neto"; el del cliente no lo muestra
+        price: item.price,
         currency: item.currency ?? "EUR",
-        origin: mapped?.origin ?? fd?.originIata ?? meta.origin,
+        origin: cities?.[0] ?? mapped?.origin ?? fd?.originIata ?? meta.origin,
         destination:
-          mapped?.destination ?? fd?.destinationIata ?? meta.destination,
+          cities?.[1] ?? mapped?.destination ?? fd?.destinationIata ?? meta.destination,
         departureDate: fd?.departureDate ?? String(meta.departure_date),
         name: item.title,
         slices: mapped?.slices,
@@ -91,7 +100,22 @@ export function mapSnapshotToPremiumQuote(
         stops: fd?.stops,
         cabinClass: fd?.cabinClass,
         fareName: fd?.fareName,
-        baggageIncluded: fd?.baggageIncluded,
+        baggageIncluded: item.agentInfo ? undefined : fd?.baggageIncluded,
+        mode: fd?.mode,
+        ...(fd?.returnDetails
+          ? {
+              returnLeg: {
+                departureDate: fd.returnDetails.departureDate,
+                origin: fd.returnDetails.originIata,
+                destination: fd.returnDetails.destinationIata,
+                departureTime: fd.returnDetails.departureTime,
+                arrivalTime: fd.returnDetails.arrivalTime,
+                duration: fd.returnDetails.duration,
+                stops: fd.returnDetails.stops,
+                flightNumber: fd.returnDetails.flightNumber,
+              },
+            }
+          : {}),
       };
     },
   );
@@ -125,5 +149,22 @@ export function mapSnapshotToPremiumQuote(
     externalProviders: snapshot.externalProviders,
     itinerary: snapshot.itinerary,
     group: snapshot.group,
+    ...(snapshot.live
+      ? {
+          live: true,
+          places: [
+            { title: "Lugares que visitar", list: snapshot.live.sights },
+            { title: "Dónde comer", list: snapshot.live.restaurants },
+          ]
+            .filter((g) => g.list.length > 0)
+            .map((g) => ({
+              title: g.title,
+              items: g.list.map((p) => ({
+                name: p.name,
+                detail: [p.destination, p.kind, p.priceLevel, p.address].filter(Boolean).join(" · "),
+              })),
+            })),
+        }
+      : {}),
   };
 }

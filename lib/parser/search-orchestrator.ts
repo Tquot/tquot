@@ -1,6 +1,7 @@
 import type { FlightOption } from "@/app/api/search-flights/route";
 import type { HotelOption } from "@/app/api/search-hotels/route";
 import type { TripRequest } from "./schema";
+import { headers } from "next/headers";
 
 type SearchFailure = {
   service: "hotels" | "flights";
@@ -22,9 +23,11 @@ async function postJson<T>(
   path: string,
   body: Record<string, unknown>,
 ): Promise<T> {
+  // Las rutas de búsqueda piden sesión: se reenvía la del agente
+  const cookie = (await headers()).get("cookie") ?? "";
   const response = await fetch(`${origin}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", cookie },
     body: JSON.stringify(body),
   });
   const payload = await response.json();

@@ -10,6 +10,7 @@ import {
   toggleTransferInQuote,
   type ParsedTripInput,
   type Quote,
+  type QuoteItemType,
 } from "@/lib/quotes/build-quote";
 import type { HotelDetails } from "@/lib/quote-engine/types";
 import type { ComparatorResultRow } from "@/lib/comparator";
@@ -20,6 +21,8 @@ import {
   type CompareHotelState,
 } from "./quote-comparator";
 import { cloneQuote, allQuoteItems } from "./quote-shared";
+import { applyPreset, applyTypeMargin } from "@/lib/live/adjust";
+import type { LivePreset } from "@/lib/live/trip";
 
 type UseQuoteItemHandlersParams = {
   quote: Quote | null;
@@ -229,7 +232,29 @@ export function useQuoteItemHandlers({
     [quote, updateQuote, persistedQuoteId],
   );
 
+  const handlePreset = useCallback(
+    (preset: LivePreset) => {
+      if (!quote) return;
+      const next = cloneQuote(quote);
+      applyPreset(next, preset);
+      updateQuote(next);
+    },
+    [quote, updateQuote],
+  );
+
+  const handleTypeMargin = useCallback(
+    (type: QuoteItemType, percent: number) => {
+      if (!quote) return;
+      const next = cloneQuote(quote);
+      applyTypeMargin(next, type, percent);
+      updateQuote(next);
+    },
+    [quote, updateQuote],
+  );
+
   return {
+    handlePreset,
+    handleTypeMargin,
     handleSelectQuoteItem,
     handleToggleExperienceItem,
     handleToggleTransferItem,

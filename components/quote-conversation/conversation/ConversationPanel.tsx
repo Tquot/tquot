@@ -36,7 +36,7 @@ export function ConversationPanel({
     awaitingAirports,
     confirmAirports,
     parsedTripInput,
-  } = useQuoteConversation();
+  } = useQuoteConversation({ run: false });
   const { profile, setProfile } = useAccessibilityProfile();
 
   const [airportChoices, setAirportChoices] = useState<AirportChoicesState>({

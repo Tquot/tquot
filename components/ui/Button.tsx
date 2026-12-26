@@ -46,14 +46,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       <Comp
         ref={ref}
         disabled={disabled || loading}
-        className={cn(
+        // El tamaño va aparte: twMerge confunde text-body con un color y borraba el blanco del texto.
+        className={`${sizeStyles[size]} ${cn(
           "inline-flex items-center justify-center gap-2 font-medium",
           "transition-colors duration-140 ease-in-out",
           "disabled:cursor-not-allowed disabled:opacity-50",
           variantStyles[variant],
-          sizeStyles[size],
           className,
-        )}
+        )}`}
         {...props}
       >
         {loading ? <Spinner size={size === "sm" ? 12 : 14} /> : null}

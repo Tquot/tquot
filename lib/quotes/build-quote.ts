@@ -84,6 +84,13 @@ export interface ParsedTripInput {
     singles: number;
     triples: number;
   };
+
+  /** Viaje completo leído de la petición, con todos sus tramos (precios reales). */
+  live?: import("@/lib/live/trip").LiveTrip;
+  /** Texto acumulado mientras faltan datos por preguntar. */
+  liveText?: string;
+  /** Márgenes del agente que se conservan al pedir un cambio en el chat. */
+  liveMargins?: import("@/lib/live/trip").LiveMargins;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -110,6 +117,12 @@ export type QuoteItemFlightDetails = {
   layovers: Array<{ airport: string; iata: string; duration: string }>;
   stops: number;
   priceNumeric: number;
+  /** Tren o avión. Si no se indica, avión. */
+  mode?: "flight" | "train";
+  /** Viajeros que cubre el precio (en cada tramo puede cambiar). */
+  passengerCount?: number;
+  /** Vuelta incluida en el mismo precio. */
+  returnDetails?: QuoteItemFlightDetails;
   fareName?: string;
   selectedOfferId?: string;
   fareOptions?: FlightFareOption[];
@@ -189,6 +202,21 @@ export interface QuoteItem {
   marginPercent?: number;
   /** Optional hero image for hotel cards (e.g. destination-based Unsplash). */
   imageUrl?: string;
+  /** Tramo del viaje al que pertenece. */
+  legId?: string;
+  /** Fechas de la estancia (hoteles). */
+  stay?: { checkIn: string; checkOut: string };
+  /** Solo para el agente. Nunca en el PDF ni en el enlace del cliente. */
+  agentInfo?: {
+    calculation: string;
+    warnings: string[];
+    source: string;
+    url?: string;
+    rating?: number;
+    reviews?: number;
+    otherPrices: { source: string; perNight: number }[];
+    searchedAt: string;
+  };
 }
 
 export type QuoteSelectionGroup =
@@ -249,6 +277,8 @@ export interface Quote {
   experiences: QuoteItem[];
   pricing: QuotePricing;
   _meta: QuoteMeta;
+  /** Presente cuando la cotización sale de una búsqueda real. */
+  live?: import("@/lib/live/trip").LiveQuoteData;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -266,7 +296,8 @@ export async function buildQuote(
   const origin = normalizePlace(input.origin);
   const destination = normalizePlace(input.destination);
   const durationDays = computeDurationDays(input.dates.start, input.dates.end);
-  const nights = Math.max(1, durationDays - 1);
+  // computeDurationDays ya devuelve noches (del 10 al 17 son 7): no se resta otra
+  const nights = durationDays;
   const pax = normalizePassengers(input.passengers);
   const seed = hashKey(
     `${origin}|${destination}|${input.dates.start}|${input.dates.end}|${pax.adults}|${pax.children}|${input.preferences.hotelLevel}|${input.preferences.directFlights}|${input.preferences.accessibility}`,
@@ -916,11 +947,17 @@ export function selectPrimaryInGroup(quote: Quote, selectedId: string): void {
 
   const { group } = selection;
 
+  // Elegir hotel en un destino no quita el hotel elegido en otro
+  const legId = [...quote.flights, ...quote.hotels].find(
+    (item) => item.id === selectedId,
+  )?.legId;
+
   const applyToList = (items: QuoteItem[]) => {
     for (const item of items) {
       if (getQuoteSelectionGroup(item.id)?.group !== group) {
         continue;
       }
+      if (item.legId !== legId) continue;
 
       item.alternative = item.id !== selectedId;
     }
@@ -1929,7 +1966,7 @@ export async function rebuildHotelsSection(
 ): Promise<QuoteSectionBuildResult> {
   const destination = normalizePlace(input.destination);
   const durationDays = computeDurationDays(input.dates.start, input.dates.end);
-  const nights = Math.max(1, durationDays - 1);
+  const nights = durationDays;
   const pax = normalizePassengers(input.passengers);
   const seed = hashKey(
     `${normalizePlace(input.origin)}|${destination}|${input.dates.start}|${input.dates.end}|${pax.adults}|${pax.children}|${input.preferences.hotelLevel}|${input.preferences.directFlights}|${input.preferences.accessibility}`,
@@ -2076,7 +2113,7 @@ function buildExperiences(params: {
       title: `Tour guiado por ${destination}`,
       provider: pickFrom(seed + 11, ["Civitatis", "GetYourGuide", "Operador local"]),
       price: Math.round(perPerson * totalPax * 0.9),
-      source: itemSource(seed, 3),
+      source: "mock",
       durationHours: 3,
     },
   ];
@@ -2088,7 +2125,7 @@ function buildExperiences(params: {
       title: `Experiencia gastronómica en ${destination}`,
       provider: pickFrom(seed + 13, ["Viator", "Proveedor local", "Inventario agencia"]),
       price: Math.round((perPerson + 15) * Math.max(2, pax.adults)),
-      source: itemSource(seed, 4),
+      source: "mock",
       durationHours: 4,
     });
   }
@@ -2100,7 +2137,7 @@ function buildExperiences(params: {
       title: `Excursión de día completo desde ${destination}`,
       provider: pickFrom(seed + 17, ["Tour operador regional", "Inventario agencia"]),
       price: Math.round((perPerson + 30) * totalPax),
-      source: "inventory",
+      source: "mock",
       durationHours: 8,
     });
   }
@@ -2180,13 +2217,6 @@ type DraftItem = Omit<QuoteItem, "markup" | "finalPrice">;
 
 function draftItem(item: DraftItem): QuoteItem {
   return { ...item, markup: 0, finalPrice: item.price };
-}
-
-function itemSource(seed: number, offset: number): QuoteItemSource {
-  const bucket = (seed + offset * 7) % 10;
-  if (bucket < 5) return "mock";
-  if (bucket < 8) return "inventory";
-  return "api";
 }
 
 function buildQuoteId(

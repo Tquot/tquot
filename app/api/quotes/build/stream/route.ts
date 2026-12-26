@@ -26,6 +26,11 @@ import {
   suggestionCtxFromQuote,
 } from "@/lib/agent/context";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { buildLiveQuote } from "@/lib/live/build";
+import { isLiveEnabled, liveSources } from "@/lib/live/config";
+import { loadAgencyMargins } from "@/lib/live/margins";
+import { LiveTripSchema } from "@/lib/live/trip";
+import { applyBaseCurrencyToQuote } from "@/lib/currency/apply-to-quote";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -74,6 +79,9 @@ export async function POST(req: NextRequest) {
 
   const locale = localeFromBody(body);
 
+  const liveTrip = LiveTripSchema.safeParse((body as { live?: unknown } | null)?.live);
+  const useLive = liveTrip.success && isLiveEnabled();
+
   const parsed = parseParsedTripInputBody(body);
   if (!parsed.success) {
     return new Response(
@@ -116,7 +124,7 @@ export async function POST(req: NextRequest) {
         const emitted: AgentMessage[] = [];
 
         // Template-first ack (0 tokens)
-        const ackMessages = await planMessage({
+        const ackMessages = useLive ? [] : await planMessage({
           event: { type: "parsed", parsed: parsed.data },
           ctx: emptySuggestionCtx(parsed.data, { locale }),
           emitted,
@@ -132,7 +140,7 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        const clarifications = buildClarificationMessages(parsed.data);
+        const clarifications = useLive ? [] : buildClarificationMessages(parsed.data);
         for (const content of clarifications) {
           send({
             type: "narrator.message.complete",
@@ -147,6 +155,30 @@ export async function POST(req: NextRequest) {
 
         const { loadAgencyCurrency } = await import("@/lib/currency/loader");
         const baseCurrency = await loadAgencyCurrency();
+
+        if (useLive) {
+          // Precios reales: ni datos de ejemplo ni llamadas a Claude
+          const liveQuote = await buildLiveQuote(liveTrip.data, {
+            deps: liveSources(),
+            margins: await loadAgencyMargins(supabase, auth.user.id),
+            onEvent: send,
+          });
+          send({
+            type: "build.done",
+            quote: await applyBaseCurrencyToQuote(liveQuote, baseCurrency),
+            ts: Date.now(),
+          });
+          for (const m of liveQuote.live?.missing ?? []) {
+            send({
+              type: "narrator.message.complete",
+              messageId: nanoid(),
+              content: `${m.destination}: ${m.reason}.`,
+              phase: "summary",
+              ts: Date.now(),
+            });
+          }
+          return;
+        }
 
         const quote = await buildQuoteWithProgress(parsed.data, {
           signal: abort.signal,
@@ -179,7 +211,8 @@ export async function POST(req: NextRequest) {
             ? parsed.data.rawInput
             : null;
 
-        const recommendationsPromise = generateRecommendations({
+        const aiExtras = process.env.AI_EXTRAS === "on";
+        const recommendationsPromise = !aiExtras ? Promise.resolve([]) : generateRecommendations({
           parsed: parsed.data,
           quote: quoteWithRecs,
           signal: abort.signal,
@@ -248,7 +281,7 @@ export async function POST(req: NextRequest) {
         });
 
         const externalProvidersPromise = (async () => {
-          if (!agencyId) return [];
+          if (!agencyId || !aiExtras) return [];
           send({ type: "external_providers.started", ts: Date.now() });
           try {
             const blocks = await generateExternalProviders({

@@ -2,6 +2,7 @@ import type { AgencyBranding } from "@/lib/branding/types";
 import type { Quote } from "@/lib/quote-engine/types";
 import type { QuoteItem } from "@/lib/quotes/build-quote";
 import { itemsForPricing } from "@/lib/quotes/build-quote";
+import { PlacesList } from "@/components/live/PlacesList";
 
 interface Props {
   quote: Quote;
@@ -15,6 +16,9 @@ export function PublicQuoteView({ quote, branding }: Props) {
   const experiences = itemsForPricing(quote.experiences);
   const transfers = itemsForPricing(quote.transfers);
   const destination =
+    (quote.live
+      ? [...new Set(quote.hotels.map((h) => h.provider))].join(" y ") || undefined
+      : undefined) ??
     quote.summary?.route?.split("→").pop()?.trim() ??
     quote.hotels[0]?.title ??
     "tu destino";
@@ -38,9 +42,19 @@ export function PublicQuoteView({ quote, branding }: Props) {
 
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
         <PublicItemList title="Hoteles" items={hotels} />
-        <PublicItemList title="Vuelos" items={flights} />
+        <PublicItemList
+          title={flights.some((f) => f.flightDetails?.mode === "train") ? "Transporte" : "Vuelos"}
+          items={flights}
+        />
         <PublicItemList title="Traslados" items={transfers} />
         <PublicItemList title="Experiencias" items={experiences} />
+
+        {quote.live ? (
+          <>
+            <PlacesList title="Lugares que visitar" places={quote.live.sights} />
+            <PlacesList title="Dónde comer" places={quote.live.restaurants} />
+          </>
+        ) : null}
 
         <section className="rounded-lg border border-neutral-200 bg-white p-6">
           <h2 className="mb-2 text-lg font-semibold">Total del viaje</h2>
@@ -48,6 +62,11 @@ export function PublicQuoteView({ quote, branding }: Props) {
             {Math.round(quote.pricing.finalTotal).toLocaleString("es-ES")}{" "}
             {quote.pricing.currency}
           </div>
+          {quote.live ? (
+            <p className="mt-1 text-sm text-neutral-600">
+              Precio sujeto a disponibilidad en el momento de la reserva
+            </p>
+          ) : null}
         </section>
       </main>
 
@@ -89,10 +108,14 @@ function PublicItemList({
                   {item.description}
                 </div>
               ) : null}
-              <div className="mt-0.5 text-xs text-neutral-500">{item.provider}</div>
+              {/* El proveedor es información de la agencia: en vuelos sí es la compañía */}
+              {item.type === "flight" ? (
+                <div className="mt-0.5 text-xs text-neutral-500">{item.provider}</div>
+              ) : null}
             </div>
             <div className="shrink-0 text-sm font-semibold tabular-nums">
-              {Math.round(item.finalPrice).toLocaleString("es-ES")} €
+              {Math.round(item.finalPrice).toLocaleString("es-ES")}{" "}
+              {item.currency && item.currency !== "EUR" ? item.currency : "€"}
             </div>
           </li>
         ))}

@@ -19,10 +19,16 @@ import { useQuoteBuilder } from "@/hooks/useQuoteBuilder";
 import { useRefinementPlan } from "@/hooks/useRefinementPlan";
 import { useRefinement } from "@/hooks/useRefinement";
 import type { AirportFlightChoices, Quote } from "@/lib/quotes/build-quote";
+import { currentMargins } from "@/lib/live/adjust";
 import { isQuoteDemoBuild } from "@/lib/onboarding/demo-flag";
 import { buildDemoParsedForStore } from "@/lib/onboarding/demo-parsed";
 
-export function useQuoteConversation() {
+/**
+ * Estado y acciones de la conversación.
+ * `run`: true en un único componente (QuoteConversation), el que lanza lectura, búsqueda y cambios.
+ * Los demás pasan `run: false` y solo leen el estado compartido.
+ */
+export function useQuoteConversation({ run = true }: { run?: boolean } = {}) {
   const status = useQuoteConversationStore(selectStatus);
   const messages = useQuoteConversationStore(selectMessages);
   const state = useQuoteConversationStore((store) => store.state);
@@ -39,11 +45,11 @@ export function useQuoteConversation() {
   const quote = useQuoteConversationStore(selectCurrentQuote);
   const parsedTripInput = useQuoteConversationStore(selectParsedTripInput);
 
-  const { startParsing, cancelParsing } = useStreamingParser();
-  const { isBuilding, cancelBuild } = useQuoteBuilder();
+  const { startParsing, cancelParsing } = useStreamingParser(run);
+  const { isBuilding, cancelBuild } = useQuoteBuilder(run);
   const { requestPlan, confirmPlan, cancelPlan, pending: planPending } =
     useRefinementPlan();
-  useRefinement();
+  useRefinement(run);
 
   const submitInitialRequest = useCallback(
     (input: string) => {
@@ -79,9 +85,20 @@ export function useQuoteConversation() {
       if (!currentQuote || !("pricing" in currentQuote) || !parsed) return;
 
       addUserMessage(trimmed);
+      if (parsed.live) {
+        dispatch({
+          type: "USER_SUBMIT",
+          input: trimmed,
+          previousPartial: {
+            liveText: parsed.live.text,
+            liveMargins: currentMargins(currentQuote as Quote),
+          },
+        });
+        return;
+      }
       void requestPlan(currentQuote as Quote, parsed, trimmed);
     },
-    [status, parsedTripInput, addUserMessage, requestPlan],
+    [status, parsedTripInput, addUserMessage, dispatch, requestPlan],
   );
 
   const confirmAirports = useCallback(

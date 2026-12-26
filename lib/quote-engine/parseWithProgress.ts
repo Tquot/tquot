@@ -11,6 +11,8 @@ import type { DuffelLocale } from "@/lib/duffel/flights";
 import type { ParseEvent, ParseStage } from "@/lib/quote-engine/types";
 import { v2LegToParsedTripInput } from "@/lib/quote-engine/internal";
 import type { ParsedTripInputV2 } from "@/lib/quote-engine/schemas-v2";
+import { parseLive } from "@/lib/live/parse";
+import type { ReadRequest } from "@/lib/live/read-request";
 
 export interface ParseWithProgressOptions {
   signal?: AbortSignal;
@@ -25,6 +27,8 @@ export interface ParseWithProgressOptions {
   agencyId?: string;
   /** Si false, salta el pipeline informal y usa solo ParserEngine. */
   useInformalPipeline?: boolean;
+  /** Lector de precios reales. Si está, sustituye a los parsers anteriores. */
+  liveReader?: ReadRequest;
 }
 
 function assertNotAborted(signal?: AbortSignal): void {
@@ -337,10 +341,51 @@ async function parseLegacyWithProgress(
   return parsed;
 }
 
+async function parseLiveWithProgress(
+  text: string,
+  { signal, onEvent, previousPartial, previousQuestions, liveReader }: ParseWithProgressOptions,
+): Promise<ParsedTripInput | null> {
+  onEvent({ type: "parse.started", ts: ts() });
+  assertNotAborted(signal);
+  onEvent({ type: "parse.progress", stage: "extracting", ts: ts() });
+
+  const result = await parseLive(
+    {
+      text,
+      previousText: previousPartial?.liveText,
+      previousQuestions,
+      margins: previousPartial?.liveMargins,
+    },
+    liveReader!,
+  );
+  assertNotAborted(signal);
+
+  if (result.status === "needs_input") {
+    onEvent({
+      type: "parse.needs_input",
+      questions: result.questions,
+      partial: result.partial,
+      assumptions: result.assumptions,
+      ts: ts(),
+    });
+    return null;
+  }
+  onEvent({
+    type: "parse.complete",
+    parsed: result.parsed,
+    assumptions: result.assumptions,
+    sourceMessage: result.parsed.live?.text,
+    ts: ts(),
+  });
+  return result.parsed;
+}
+
 export async function parseWithProgress(
   text: string,
   options: ParseWithProgressOptions,
 ): Promise<ParsedTripInput | null> {
+  if (options.liveReader) return parseLiveWithProgress(text, options);
+
   const useInformal = options.useInformalPipeline !== false;
 
   // Respuestas a preguntas pendientes: seguir con el engine legacy (merge context).

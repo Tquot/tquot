@@ -16,7 +16,8 @@ async function resolveAgentId(): Promise<string> {
   return user?.id ?? "test-agent";
 }
 
-export function useRefinement() {
+/** `enabled`: solo un componente a la vez puede aplicar los cambios; si no, se piden y se guardan dos veces. */
+export function useRefinement(enabled = true) {
   const state = useQuoteConversationStore((store) => store.state);
   const dispatch = useQuoteConversationStore((store) => store.dispatch);
   const addAssistantMessage = useQuoteConversationStore(
@@ -29,6 +30,7 @@ export function useRefinement() {
   const appliedRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     if (state.status !== "refining") {
       appliedRef.current = null;
       return;
@@ -156,5 +158,5 @@ export function useRefinement() {
         });
       }
     })();
-  }, [state, dispatch, addAssistantMessage, addSystemEvent, persistedQuoteId]);
+  }, [enabled, state, dispatch, addAssistantMessage, addSystemEvent, persistedQuoteId]);
 }

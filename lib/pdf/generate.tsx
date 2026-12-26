@@ -50,7 +50,8 @@ export async function generateQuotePDF(
 
   let engineQuote = snapshot;
 
-  if (!engineQuote.itinerary || input.regenerateItinerary) {
+  // El itinerario usa Claude: solo si se pide o si AI_EXTRAS está activado
+  if (input.regenerateItinerary || (!engineQuote.itinerary && process.env.AI_EXTRAS === "on")) {
     const itinerary = await generateItinerary({
       quoteId: input.quoteId,
       force: input.regenerateItinerary,

@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from "@/app/api/parser/_auth";
 import { parseWithProgress } from "@/lib/quote-engine/parseWithProgress";
 import { ParseRequestSchema } from "@/lib/quote-engine/schemas";
 import type { ParseEvent } from "@/lib/quote-engine/types";
+import { isLiveEnabled, readLiveRequest } from "@/lib/live/config";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest) {
           locale: parsedBody.data.locale ?? "es",
           previousPartial: parsedBody.data.previousPartial,
           previousQuestions: parsedBody.data.questions,
+          liveReader: isLiveEnabled() ? readLiveRequest : undefined,
         });
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") {

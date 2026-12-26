@@ -1,6 +1,7 @@
 import { View, Text, Image } from "@react-pdf/renderer";
 import type { AgencyBranding } from "@/lib/branding/types";
 import type { PremiumPdfQuote } from "../premium-types";
+import { formatPdfDate } from "../utils/format-date";
 
 interface Props {
   quote: PremiumPdfQuote;
@@ -10,13 +11,17 @@ interface Props {
 }
 
 export function PDFCover({ quote, branding, styles }: Props) {
+  // Todos los destinos del viaje, no solo el primero
+  const destinations = [
+    ...new Set(quote.hotels.map((h) => h.destination).filter(Boolean)),
+  ];
   const destination =
-    quote.hotels[0]?.destination ??
+    (destinations.length > 0 ? destinations.join(" y ") : undefined) ??
     quote.flights[0]?.destination ??
     "Tu próximo viaje";
   const heroImage = branding.coverImageUrl ?? quote.hotels[0]?.imageUrl;
-  const firstCheckIn = quote.hotels[0]?.checkIn;
-  const lastCheckOut = quote.hotels[quote.hotels.length - 1]?.checkOut;
+  const firstCheckIn = quote.hotels.map((h) => h.checkIn).sort()[0];
+  const lastCheckOut = quote.hotels.map((h) => h.checkOut).sort().at(-1);
 
   return (
     <View style={{ flex: 1, position: "relative" }}>
@@ -75,7 +80,7 @@ export function PDFCover({ quote, branding, styles }: Props) {
           </Text>
           {firstCheckIn && lastCheckOut ? (
             <Text style={{ fontSize: 14, marginTop: 12, color: "#ffffff" }}>
-              {firstCheckIn} — {lastCheckOut}
+              Del {formatPdfDate(firstCheckIn)} al {formatPdfDate(lastCheckOut)}
             </Text>
           ) : null}
         </View>

@@ -37,7 +37,8 @@ export function parseHotelContextFromTitle(title: string): ParsedHotelTitleConte
   const starsMatch = title.match(/(\d)\s*★/);
   const stars = starsMatch ? `${starsMatch[1]}★` : null;
 
-  const restSegments = segments.slice(1);
+  // Las estrellas ya se leen aparte: no son parte de la zona
+  const restSegments = segments.slice(1).filter((segment) => !/^\d\s*★/.test(segment));
   const lastSegment = restSegments[restSegments.length - 1] ?? null;
   const lastLooksLikeRoom =
     Boolean(lastSegment) && ROOM_TYPE_PATTERN.test(lastSegment);

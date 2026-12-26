@@ -10,7 +10,8 @@ import {
 import { isQuoteDemoBuild } from "@/lib/onboarding/demo-flag";
 import { buildDemoParsedForStore } from "@/lib/onboarding/demo-parsed";
 
-export function useStreamingParser() {
+/** `enabled`: solo un componente a la vez puede lanzar la lectura; si no, cada petición se paga dos veces. */
+export function useStreamingParser(enabled = true) {
   const status = useQuoteConversationStore(selectStatus);
   const parsingInput = useQuoteConversationStore((store) =>
     store.state.status === "parsing" ? store.state.input : "",
@@ -30,7 +31,7 @@ export function useStreamingParser() {
   const parseRunIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (status !== "parsing" || !parsingInput) {
+    if (!enabled || status !== "parsing" || !parsingInput) {
       return;
     }
 
@@ -82,6 +83,7 @@ export function useStreamingParser() {
       controller.abort();
     };
   }, [
+    enabled,
     status,
     parsingInput,
     parsingLocale,

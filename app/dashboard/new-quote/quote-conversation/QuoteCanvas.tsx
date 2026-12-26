@@ -27,6 +27,8 @@ import type { useQuoteItemHandlers } from "../use-quote-item-handlers";
 import type { SectionStatus } from "@/lib/quote-conversation/types";
 import { AssumptionBar } from "@/components/quote/AssumptionBar";
 import { useQuoteConversationStore } from "@/lib/quote-conversation/store";
+import { LiveQuoteBar } from "@/components/live/LiveQuoteBar";
+import { PlacesList } from "@/components/live/PlacesList";
 
 type QuoteCanvasProps = {
   status: string;
@@ -186,6 +188,10 @@ export function QuoteCanvas({
 
   const showSkeleton = isBuilding && status === "building";
   const completeQuote = isCompleteQuote(quote) ? quote : null;
+  const hasTrains = sectionItems(quote, "flights").some(
+    (item) => item.flightDetails?.mode === "train",
+  );
+  const flightsTitle = hasTrains ? "Transporte" : t.sectionFlightsTitle;
   const progressSections = buildProgressSections(
     buildProgress,
     quote,
@@ -207,7 +213,7 @@ export function QuoteCanvas({
       render: () => (
         <FlightQuoteItemsSection
           eyebrow={t.sectionFlightsEyebrow}
-          title={t.sectionFlightsTitle}
+          title={flightsTitle}
           items={sectionItems(quote, "flights")}
           passengerCount={
             completeQuote?.summary.passengers.adults ??
@@ -283,6 +289,14 @@ export function QuoteCanvas({
         </div>
       )}
 
+      {completeQuote?.live ? (
+        <LiveQuoteBar
+          quote={completeQuote}
+          onPreset={handlers.handlePreset}
+          onTypeMargin={handlers.handleTypeMargin}
+        />
+      ) : null}
+
       {sections.map((section) => {
         const legProgress = buildProgress
           ? Object.values(buildProgress)[0]
@@ -321,7 +335,14 @@ export function QuoteCanvas({
         );
       })}
 
-      {completeQuote ? <BookingHandoffLegSection /> : null}
+      {completeQuote?.live ? (
+        <>
+          <PlacesList title="Lugares que visitar" places={completeQuote.live.sights} forAgent />
+          <PlacesList title="Dónde comer" places={completeQuote.live.restaurants} forAgent />
+        </>
+      ) : null}
+
+      {completeQuote && !completeQuote.live ? <BookingHandoffLegSection /> : null}
 
       {completeQuote &&
       (completeQuote as EngineQuote).recommendations &&

@@ -1,3 +1,4 @@
+import { getAuthenticatedUser } from "@/app/api/parser/_auth";
 import { anthropic } from "@ai-sdk/anthropic";
 import { streamObject } from "ai";
 import { z } from "zod";
@@ -144,6 +145,9 @@ Tu salida sigue el schema ParsedTripInput v2.
 Responde SOLO con el JSON estructurado que cumple el schema. Sin markdown, sin texto adicional.`;
 
 export async function POST(req: Request) {
+  const auth = await getAuthenticatedUser();
+  if (auth.response) return auth.response;
+
   const body = await req.json();
   const parsed = RequestSchema.safeParse(body);
   if (!parsed.success) {

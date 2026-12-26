@@ -11,6 +11,17 @@ export interface PremiumPdfHotel extends Hotel {
 }
 
 export interface PremiumPdfFlight extends Flight {
+  mode?: "flight" | "train";
+  returnLeg?: {
+    departureDate: string;
+    origin: string;
+    destination: string;
+    departureTime: string;
+    arrivalTime: string;
+    duration: string;
+    stops: number;
+    flightNumber: string;
+  };
   departureDate?: string;
   name?: string;
   airlineLogoUrl?: string;
@@ -59,4 +70,8 @@ export interface PremiumPdfQuote {
   externalProviders?: ProviderBlock[];
   itinerary?: Itinerary;
   group?: QuoteGroup;
+  /** Restaurantes y lugares: recomendaciones, fuera del precio. */
+  places?: { title: string; items: { name: string; detail: string }[] }[];
+  /** Cotización con precios de internet: el PDF avisa de que hay que confirmar. */
+  live?: boolean;
 }

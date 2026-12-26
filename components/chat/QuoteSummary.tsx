@@ -30,7 +30,12 @@ export function QuoteSummary({ quote, onScrollToCanvas }: Props) {
     flights[0]?.destination ??
     quote.summary.route.split("→").pop()?.trim() ??
     "—";
-  const hotelName = hotels[0]?.name;
+  const liveHotels = quote.live ? itemsForPricing(quote.hotels) : [];
+  const hotelName =
+    hotels[0]?.name ??
+    (liveHotels.length > 0
+      ? liveHotels.map((h) => h.title.split(" — ")[0]).join(" · ")
+      : undefined);
 
   return (
     <div className="my-4 animate-slide-up-fade rounded-lg border border-border-2 bg-paper p-5">
@@ -39,8 +44,12 @@ export function QuoteSummary({ quote, onScrollToCanvas }: Props) {
       <div className="mb-5 space-y-2">
         {flights.length > 0 ? (
           <SummaryLine
-            label="Vuelos"
-            value={`${flights.length} segmentos`}
+            label={quote.live ? "Transporte" : "Vuelos"}
+            value={
+              quote.live
+                ? `${flights.length} ${flights.length === 1 ? "trayecto" : "trayectos"}`
+                : `${flights.length} segmentos`
+            }
             mono
           />
         ) : null}

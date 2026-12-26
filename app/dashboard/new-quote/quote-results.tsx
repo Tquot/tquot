@@ -22,6 +22,7 @@ import {
   parseHotelNightsFromTitle,
   parseHotelRoomTypeFromTitle,
 } from "@/lib/hotels/parse-hotel-title";
+import { AgentNotes } from "@/components/live/AgentNotes";
 
 const sourceStyles: Record<QuoteItemSource, string> = {
   mock: "border-tquot-warm/30 bg-amber-50 text-tquot-warm",
@@ -260,7 +261,11 @@ function HotelQuoteItemExpanded({
         <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-tquot-muted">
           {t.hotelBoardTitle}
         </legend>
-        {hasLiveBoards ? (
+        {item.agentInfo ? (
+          <p className="text-sm text-tquot-muted">
+            Por confirmar: el precio de internet no indica el régimen
+          </p>
+        ) : hasLiveBoards ? (
           <BoardChips
             hotel={{
               id: item.id,
@@ -318,7 +323,7 @@ function HotelQuoteItemExpanded({
         <div>
           <dt className="text-xs text-tquot-muted">{t.hotelRoomType}</dt>
           <dd className="font-medium text-tquot-text">
-            {roomType ?? t.hotelRoomTypeUnknown}
+            {item.agentInfo ? "Por confirmar" : (roomType ?? t.hotelRoomTypeUnknown)}
           </dd>
         </div>
         <div>
@@ -345,6 +350,8 @@ function HotelQuoteItemExpanded({
           {sourceLabels[item.source]}
         </span>
       </div>
+
+      <AgentNotes item={item} />
 
       <div className={priceBreakdownClass}>
         <div>
@@ -805,6 +812,8 @@ function FlightTableExpandedDetails({
         </div>
       ) : null}
 
+      <AgentNotes item={item} />
+
       <div className={priceBreakdownClass}>
         <div>
           <p className="text-tquot-muted">{t.itemBase}</p>
@@ -880,7 +889,7 @@ function FlightTableRow({
   const isIncluded = !item.alternative;
   const isSelected = isSelectable && isIncluded;
   const marginPercent = getItemMarginPercent(item);
-  const adults = Math.max(1, passengerCount);
+  const adults = Math.max(1, details.passengerCount ?? passengerCount);
   const pricePerPerson =
     details.priceNumeric > 0
       ? Math.round(details.priceNumeric / adults)
@@ -930,6 +939,13 @@ function FlightTableRow({
           <p className="mt-0.5 text-sm tabular-nums text-tquot-muted">
             {details.departureTime} – {details.arrivalTime}
           </p>
+          {details.returnDetails ? (
+            <p className="mt-1 text-sm tabular-nums text-tquot-muted">
+              {locale === "es" ? "Vuelta" : "Return"} {details.returnDetails.departureDate.slice(0, 5)}:{" "}
+              {details.returnDetails.departureTime} – {details.returnDetails.arrivalTime},{" "}
+              {flightStopsLabel(details.returnDetails.stops, locale).toLowerCase()}
+            </p>
+          ) : null}
           <p className="mt-0.5 hidden text-xs text-tquot-muted sm:block">
             {details.originCity} → {details.destinationCity}
           </p>
@@ -1235,6 +1251,8 @@ function QuoteItemCard({
         </p>
       </div>
 
+      <AgentNotes item={item} />
+
       <div className={priceBreakdownClass}>
         <div>
           <p className="text-tquot-muted">{t.itemBase}</p>
@@ -1398,7 +1416,7 @@ function buildSectionSubtitle(
         (item) => getQuoteSelectionGroup(item.id) && !item.alternative,
       ).length;
 
-  return selectableCount > 0
+  const subtitle = selectableCount > 0
     ? formatMessage(t.sectionSubtitleSelectable, {
         included: includedCount,
         total: items.length,
@@ -1408,6 +1426,8 @@ function buildSectionSubtitle(
         total: items.length,
         plural: pluralSuffix(locale, items.length),
       });
+  // «opción» pierde la tilde en plural y «línea» solo lleva «s».
+  return subtitle.replace("opciónes", "opciones").replace("líneaes", "líneas");
 }
 
 function FlightDirectionGroup({
@@ -1582,19 +1602,40 @@ export function FlightQuoteItemsSection({
     passengerCount,
   };
   const subtitle = buildSectionSubtitle(items, "exclusive", locale, t);
+  const roundTrip = outbound.some((item) => item.flightDetails?.returnDetails);
+  // Con varios destinos, una tabla por tramo
+  const legIds = [...new Set(outbound.map((item) => item.legId ?? ""))];
   const returnHeading = locale === "es" ? "Vuelo de vuelta" : "Return flight";
   const outboundHeading = locale === "es" ? "Vuelo de ida" : "Outbound flight";
 
   return (
     <section>
       <SectionHeading eyebrow={eyebrow} title={title} subtitle={subtitle} />
-      <FlightSelectionStepIndicator returnStepUnlocked={returnStepUnlocked} />
+      {roundTrip ? null : (
+        <FlightSelectionStepIndicator returnStepUnlocked={returnStepUnlocked} />
+      )}
       <div className="space-y-6">
-        <FlightDirectionGroup
-          heading={outboundHeading}
-          items={outbound}
-          {...cardProps}
-        />
+        {roundTrip ? (
+          legIds.map((legId) => {
+            const legItems = outbound.filter((item) => (item.legId ?? "") === legId);
+            const first = legItems[0]?.flightDetails;
+            const roundTripLabel = locale === "es" ? "Ida y vuelta" : "Round trip";
+            return (
+              <FlightDirectionGroup
+                key={legId}
+                heading={first ? `${roundTripLabel}: ${first.originCity} → ${first.destinationCity}` : roundTripLabel}
+                items={legItems}
+                {...cardProps}
+              />
+            );
+          })
+        ) : (
+          <FlightDirectionGroup
+            heading={outboundHeading}
+            items={outbound}
+            {...cardProps}
+          />
+        )}
         <ReturnFlightsPanel
           returnFlights={returnFlights}
           returnStepUnlocked={returnStepUnlocked}

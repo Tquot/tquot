@@ -34,7 +34,12 @@ export function conversationReducer(
           previousQuestions: state.questions,
         };
       }
-      return { status: "parsing", input: action.input, partial: {} };
+      return {
+        status: "parsing",
+        input: action.input,
+        partial: {},
+        ...(action.previousPartial ? { previousPartial: action.previousPartial } : {}),
+      };
     }
 
     case "PARSE_PROGRESS": {

@@ -13,7 +13,8 @@ import type { ConversationStreamEvent } from "@/lib/quote-conversation/types";
 import type { Recommendation } from "@/lib/recommendations/types";
 import { isQuoteDemoBuild } from "@/lib/onboarding/demo-flag";
 
-export function useQuoteBuilder() {
+/** `enabled`: solo un componente a la vez puede lanzar la búsqueda; si no, cada cotización se paga dos veces. */
+export function useQuoteBuilder(enabled = true) {
   const status = useQuoteConversationStore((store) => store.state.status);
   const buildingParsed = useQuoteConversationStore((store) =>
     store.state.status === "building" ? store.state.parsed : null,
@@ -36,7 +37,7 @@ export function useQuoteBuilder() {
   const buildInFlightRef = useRef(false);
 
   useEffect(() => {
-    if (status !== "building" || !buildingParsed) {
+    if (!enabled || status !== "building" || !buildingParsed) {
       buildInFlightRef.current = false;
       setIsBuilding(false);
       return;
@@ -196,6 +197,7 @@ export function useQuoteBuilder() {
       buildInFlightRef.current = false;
     };
   }, [
+    enabled,
     status,
     buildingParsed,
     dispatch,

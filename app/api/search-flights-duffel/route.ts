@@ -1,3 +1,4 @@
+import { getAuthenticatedUser } from "@/app/api/parser/_auth";
 import { NextResponse } from "next/server";
 import type { FlightOption } from "@/app/api/search-flights/route";
 import {
@@ -50,6 +51,9 @@ function getDuffelErrorMessage(payload: unknown, fallback: string) {
 }
 
 export async function POST(request: Request) {
+  const auth = await getAuthenticatedUser();
+  if (auth.response) return auth.response;
+
   const duffelApiKey = process.env.DUFFEL_API_KEY;
 
   let body: SearchFlightsDuffelRequest;

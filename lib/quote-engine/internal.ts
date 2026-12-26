@@ -99,7 +99,8 @@ export function v2LegToParsedTripInput(
 }
 
 function tagItems(items: QuoteItem[], legId: string): TaggedQuoteItem[] {
-  return items.map((item) => ({ ...item, legId }));
+  // Con varios destinos, dos hoteles no pueden compartir id
+  return items.map((item) => ({ ...item, id: `${item.id}-${legId}`, legId }));
 }
 
 export async function searchHotels(
@@ -169,6 +170,8 @@ export async function searchFlights(
     origin: string;
     destination: string;
     date: string;
+    /** Fecha de la vuelta. */
+    returnDate: string;
     travelers: ParsedTripInputV2["travelers"];
   },
   legId: string,
@@ -179,7 +182,7 @@ export async function searchFlights(
     destination: params.destination,
     dates: {
       start: params.date,
-      end: params.date,
+      end: params.returnDate,
     },
     passengers: {
       adults: params.travelers.adults,

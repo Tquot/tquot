@@ -22,12 +22,23 @@ function formatTimestamp(ts: number): string {
   }
 }
 
+const SYSTEM_LABELS: Record<string, string> = {
+  "parsing-started": "Leyendo la petición",
+  "parsing-completed": "Petición leída",
+  "building-started": "Buscando precios",
+  "build-completed": "Cotización lista",
+  "refinement-applied": "Cambio aplicado",
+  error: "Error",
+};
+
 export function MessageBubble({ message }: Props) {
   if (message.role === "system") {
     const label =
       typeof message.payload?.label === "string"
         ? message.payload.label
-        : message.type.replace(/-/g, " ");
+        : message.type === "error" && message.payload?.kind === "parse_needs_input"
+          ? "Faltan datos"
+          : (SYSTEM_LABELS[message.type] ?? message.type.replace(/-/g, " "));
     return (
       <div className="mb-3 px-4">
         <ChatMessage role="system">{label}</ChatMessage>

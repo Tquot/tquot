@@ -1,3 +1,4 @@
+import { getAuthenticatedUser } from "@/app/api/parser/_auth";
 import { NextResponse } from "next/server";
 import type { HotelLevel } from "@/lib/quotes/build-quote";
 import { passesApiHotelLevelFilter } from "@/lib/quotes/hotel-level-filter";
@@ -46,6 +47,9 @@ function filterHotelsByLevel(
 }
 
 export async function POST(request: Request) {
+  const auth = await getAuthenticatedUser();
+  if (auth.response) return auth.response;
+
   let body: SearchHotelsRequest;
 
   try {

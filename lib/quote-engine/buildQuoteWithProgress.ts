@@ -148,6 +148,7 @@ export async function buildQuoteWithProgress(
           origin,
           destination: leg.destination,
           date: leg.arrivalDate,
+          returnDate: leg.departureDate,
           travelers: parsed.travelers,
         },
         leg.id,

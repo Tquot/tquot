@@ -397,7 +397,12 @@ export type ConversationState =
     };
 
 export type ConversationAction =
-  | { type: "USER_SUBMIT"; input: string }
+  | {
+      type: "USER_SUBMIT";
+      input: string;
+      /** Contexto al pedir un cambio sobre una cotización ya hecha. */
+      previousPartial?: Partial<ParsedTripInput>;
+    }
   | { type: "PARSE_PROGRESS"; partial: Partial<ParsedTripInput> }
   | { type: "PARSE_COMPLETE"; parsed: ParsedTripInput }
   | { type: "PARSE_AWAITING_AIRPORTS"; parsed: ParsedTripInput; input: string }

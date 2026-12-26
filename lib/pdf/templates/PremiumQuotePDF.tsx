@@ -11,6 +11,7 @@ import {
 } from "../components/PDFAccessibilityBlock";
 import { RecommendationsBlock } from "../components/RecommendationsBlock";
 import type { PremiumPdfFlight, PremiumPdfQuote } from "../premium-types";
+import { formatPdfDate } from "../utils/format-date";
 import { formatStopsLabel } from "../utils/resolve-flight-details";
 
 interface Props {
@@ -42,41 +43,79 @@ export function PremiumQuotePDF({ quote, branding, variant }: Props) {
         </Page>
       ) : null}
 
-      {quote.hotels.length > 0 ? (
-        <Page size="A4" style={styles.page}>
-          <Text style={styles.h1}>Hospedaje</Text>
-          {quote.hotels.map((hotel) => (
-            <PDFHotelBlock
-              key={hotel.id}
-              hotel={hotel}
-              variant={variant}
-              branding={branding}
-              styles={styles}
-            />
-          ))}
-          <PDFFooter branding={branding} styles={styles} pageLabel="Hoteles" />
-        </Page>
-      ) : null}
-
-      {quote.flights.length > 0 ? (
-        <Page size="A4" style={styles.page}>
-          <Text style={styles.h1}>Vuelos</Text>
-          {quote.flights.map((flight) => (
-            <FlightBlockPdf
-              key={flight.id}
-              flight={flight}
-              variant={variant}
-              styles={styles}
-              branding={branding}
-            />
-          ))}
-          <PDFFooter branding={branding} styles={styles} pageLabel="Vuelos" />
-        </Page>
-      ) : null}
-
+      {/* Todo seguido: una página por sección dejaba el documento casi vacío */}
       <Page size="A4" style={styles.page}>
-        <Text style={styles.h1}>Resumen económico</Text>
-        <SummaryBlockPdf quote={quote} variant={variant} styles={styles} branding={branding} />
+        {quote.flights.length > 0 ? (
+          <View style={{ marginBottom: 6 }}>
+            <Text style={styles.h1}>
+              {quote.flights.some((f) => f.mode === "train") ? "Transporte" : "Vuelos"}
+            </Text>
+            {quote.flights.map((flight) => (
+              <FlightBlockPdf
+                key={flight.id}
+                flight={flight}
+                variant={variant}
+                styles={styles}
+                branding={branding}
+              />
+            ))}
+          </View>
+        ) : null}
+
+        {quote.hotels.length > 0 ? (
+          <View style={{ marginBottom: 6 }}>
+            <Text style={styles.h1}>Hospedaje</Text>
+            {quote.hotels.map((hotel) => (
+              <PDFHotelBlock
+                key={hotel.id}
+                hotel={hotel}
+                variant={variant}
+                branding={branding}
+                styles={styles}
+              />
+            ))}
+          </View>
+        ) : null}
+
+        {quote.experiences.length > 0 || (quote.places?.length ?? 0) > 0 ? (
+          <View style={{ marginBottom: 6 }}>
+            {quote.experiences.length > 0 ? (
+              <Text style={styles.h1}>Experiencias</Text>
+            ) : null}
+            {quote.experiences.map((experience) => (
+              <View
+                key={experience.id}
+                style={{ marginBottom: 12, padding: 10, border: "1pt solid #e5e7eb", borderRadius: 4 }}
+                wrap={false}
+              >
+                <Text style={styles.h3}>{experience.name}</Text>
+                {experience.duration ? (
+                  <Text style={styles.small}>{experience.duration}</Text>
+                ) : null}
+                <Text style={{ ...styles.small, marginTop: 4 }}>Incluida en el total</Text>
+              </View>
+            ))}
+            {(quote.places ?? []).map((group) => (
+              <View key={group.title}>
+                <Text style={styles.h2}>{group.title}</Text>
+                <Text style={{ ...styles.small, marginBottom: 6 }}>
+                  Recomendaciones no incluidas en el precio
+                </Text>
+                {group.items.map((place) => (
+                  <View key={place.name} style={{ marginBottom: 6 }} wrap={false}>
+                    <Text style={styles.h3}>{place.name}</Text>
+                    <Text style={styles.small}>{place.detail}</Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        <View wrap={false}>
+          <Text style={styles.h1}>Resumen económico</Text>
+          <SummaryBlockPdf quote={quote} variant={variant} styles={styles} branding={branding} />
+        </View>
 
         {hasAccessibilityInfo(quote) ? (
           <PDFAccessibilityBlock quote={quote} />
@@ -89,7 +128,7 @@ export function PremiumQuotePDF({ quote, branding, variant }: Props) {
           />
         ) : null}
 
-        <PDFFooter branding={branding} styles={styles} pageLabel="Resumen" />
+        <PDFFooter branding={branding} styles={styles} pageLabel="Propuesta" />
       </Page>
     </Document>
   );
@@ -106,7 +145,7 @@ function FlightBlockPdf({
   styles: ReturnType<typeof createStyles>;
   branding: AgencyBranding;
 }) {
-  const route = `${flight.origin ?? "?"} → ${flight.destination ?? "?"}`;
+  const route = `${flight.origin ?? "?"} - ${flight.destination ?? "?"}`;
   const airline = flight.carrierName ?? flight.carrier ?? "—";
   const depTime = flight.departureTime ?? "—";
   const arrTime = flight.arrivalTime ?? "—";
@@ -130,8 +169,16 @@ function FlightBlockPdf({
         {airline} · {route}
       </Text>
       <Text style={styles.small}>
-        {depTime} → {arrTime} · {duration} · {stops}
+        {flight.departureDate ? `${flight.returnLeg ? "Ida: " : ""}${formatPdfDate(flight.departureDate)} · ` : ""}
+        {depTime} - {arrTime} · {duration} · {stops}
       </Text>
+      {flight.returnLeg ? (
+        <Text style={styles.small}>
+          Vuelta: {formatPdfDate(flight.returnLeg.departureDate)} · {flight.returnLeg.departureTime} -{" "}
+          {flight.returnLeg.arrivalTime} · {flight.returnLeg.duration} ·{" "}
+          {formatStopsLabel(flight.returnLeg.stops)}
+        </Text>
+      ) : null}
       {cabinFareBag ? (
         <Text style={styles.small}>{cabinFareBag}</Text>
       ) : null}
@@ -197,6 +244,11 @@ function SummaryBlockPdf({
         <Text style={{ ...styles.h2, color: branding.primaryColor }}>
           {Math.round(pricing.finalTotal)} {currency}
         </Text>
+        {quote.live ? (
+          <Text style={{ ...styles.small, marginTop: 4 }}>
+            Precio sujeto a disponibilidad en el momento de la reserva
+          </Text>
+        ) : null}
       </View>
     </View>
   );
@@ -234,6 +286,7 @@ function createStyles(branding: AgencyBranding) {
     },
     page: {
       padding: 32,
+      paddingBottom: 48,
       fontSize: 10,
       fontFamily: branding.fontFamily,
       color: branding.textColor,
@@ -264,8 +317,8 @@ function createStyles(branding: AgencyBranding) {
       marginBottom: 6,
     },
     small: {
-      fontSize: 8,
-      color: "#6b7280",
+      fontSize: 9,
+      color: "#4b5563",
     },
     accent: { color: branding.accentColor },
     primary: { color: branding.primaryColor },
