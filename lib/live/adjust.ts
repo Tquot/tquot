@@ -8,7 +8,8 @@ import {
   type QuoteItem,
   type QuoteItemType,
 } from "@/lib/quotes/build-quote";
-import type { LiveMargins, LivePreset } from "./trip";
+import { toExtraItem } from "./extras";
+import type { LiveExtra, LiveMargins, LivePreset } from "./trip";
 
 export const PRESET_NAMES: Record<LivePreset, string> = {
   economica: "Económica",
@@ -16,7 +17,14 @@ export const PRESET_NAMES: Record<LivePreset, string> = {
   superior: "Superior",
 };
 
-const items = (quote: Quote): QuoteItem[] => [...quote.flights, ...quote.hotels, ...quote.experiences];
+/** Lo que TQuot ha buscado. Los servicios puestos a mano no dependen de la opción elegida. */
+const items = (quote: Quote): QuoteItem[] => [
+  ...quote.flights,
+  ...quote.hotels,
+  ...quote.experiences,
+  ...quote.transfers.filter((t) => !t.extra),
+];
+const chosenExtras = (quote: Quote) => itemsForPricing(quote.transfers).filter((t) => t.extra);
 
 export function applyPreset(quote: Quote, preset: LivePreset): void {
   const ids = new Set(quote.live?.presets[preset] ?? []);
@@ -33,7 +41,7 @@ export function matchingPreset(quote: Quote): LivePreset | null {
 
 export function presetTotal(quote: Quote, preset: LivePreset): number {
   const ids = new Set(quote.live?.presets[preset] ?? []);
-  return items(quote).filter((i) => ids.has(i.id)).reduce((sum, i) => sum + i.finalPrice, 0);
+  return [...items(quote).filter((i) => ids.has(i.id)), ...chosenExtras(quote)].reduce((sum, i) => sum + i.finalPrice, 0);
 }
 
 export function applyTypeMargin(quote: Quote, type: QuoteItemType, percent: number): void {
@@ -47,5 +55,18 @@ export function currentMargins(quote: Quote): LiveMargins {
     const item = list.find((i) => !i.alternative) ?? list[0];
     return item && getItemMarginPercent(item);
   };
-  return { vuelos: of(quote.flights), hoteles: of(quote.hotels), experiencias: of(quote.experiences) };
+  return { vuelos: of(quote.flights), hoteles: of(quote.hotels), experiencias: of(quote.experiences), transfers: of(quote.transfers.filter((t) => !t.extra)) };
+}
+
+/** Añade un servicio con la tarifa de la agencia. */
+export function addExtra(quote: Quote, extra: LiveExtra): void {
+  const { passengers, durationDays } = quote.summary;
+  const index = quote.transfers.filter((t) => t.extra).length;
+  quote.transfers.push(toExtraItem(extra, index, passengers.total, durationDays, quote.pricing.currency));
+  syncQuotePricing(quote);
+}
+
+/** Servicios puestos a mano y todavía incluidos, con el margen que tengan ahora. */
+export function currentExtras(quote: Quote): LiveExtra[] {
+  return chosenExtras(quote).map((t) => ({ ...t.extra!, marginPercent: getItemMarginPercent(t) }));
 }

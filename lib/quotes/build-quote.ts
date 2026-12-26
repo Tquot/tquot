@@ -91,6 +91,8 @@ export interface ParsedTripInput {
   liveText?: string;
   /** Márgenes del agente que se conservan al pedir un cambio en el chat. */
   liveMargins?: import("@/lib/live/trip").LiveMargins;
+  /** Servicios puestos a mano que se conservan al pedir un cambio en el chat. */
+  liveExtras?: import("@/lib/live/trip").LiveExtra[];
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -118,7 +120,7 @@ export type QuoteItemFlightDetails = {
   stops: number;
   priceNumeric: number;
   /** Tren o avión. Si no se indica, avión. */
-  mode?: "flight" | "train";
+  mode?: "flight" | "train" | "ferry";
   /** Viajeros que cubre el precio (en cada tramo puede cambiar). */
   passengerCount?: number;
   /** Vuelta incluida en el mismo precio. */
@@ -206,6 +208,12 @@ export interface QuoteItem {
   legId?: string;
   /** Fechas de la estancia (hoteles). */
   stay?: { checkIn: string; checkOut: string };
+  /** Régimen del hotel según la fuente. */
+  board?: string;
+  /** Alternativas entre sí: al incluir una se excluyen las demás del mismo grupo. */
+  choice?: string;
+  /** Servicio puesto a mano por la agencia. */
+  extra?: import("@/lib/live/trip").LiveExtra;
   /** Solo para el agente. Nunca en el PDF ni en el enlace del cliente. */
   agentInfo?: {
     calculation: string;
@@ -213,6 +221,7 @@ export interface QuoteItem {
     source: string;
     url?: string;
     rating?: number;
+    ratingMax?: number;
     reviews?: number;
     otherPrices: { source: string; perNight: number }[];
     searchedAt: string;
@@ -977,6 +986,11 @@ export function toggleTransferInQuote(quote: Quote, itemId: string): void {
   const item = quote.transfers.find((entry) => entry.id === itemId);
   if (!item) return;
   item.alternative = !item.alternative;
+  if (!item.alternative && item.choice) {
+    for (const other of quote.transfers) {
+      if (other !== item && other.choice === item.choice) other.alternative = true;
+    }
+  }
 }
 
 export function pricedQuoteItemsFromQuote(quote: Quote): QuoteItem[] {

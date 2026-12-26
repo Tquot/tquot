@@ -355,6 +355,7 @@ async function parseLiveWithProgress(
       previousText: previousPartial?.liveText,
       previousQuestions,
       margins: previousPartial?.liveMargins,
+      extras: previousPartial?.liveExtras,
     },
     liveReader!,
   );

@@ -9,7 +9,10 @@ import type { LiveTrip } from "@/lib/live/trip";
 import { createViator } from "@/lib/live/viator";
 import { mapSnapshotToPremiumQuote } from "@/lib/pdf/map-premium-quote";
 import { selectPrimaryInGroup, syncQuotePricing } from "@/lib/quotes/build-quote";
-import { createFakeGoogle } from "./fake-sources";
+import { createCars } from "@/lib/live/cars";
+import { createFerries } from "@/lib/live/ferries";
+import { createTransfers } from "@/lib/live/transfers";
+import { createFakeGoogle, fakeConvert, fakeFerryhopper } from "./fake-sources";
 
 type Leg = LiveTrip["legs"][number];
 const leg = (changes: Partial<Leg> = {}): Leg => ({
@@ -19,18 +22,19 @@ const leg = (changes: Partial<Leg> = {}): Leg => ({
 const trip = (changes: Partial<LiveTrip> = {}): LiveTrip => ({
   label: "Familia Ejemplo", text: "petición", legs: [leg()], want: { hotels: true, activities: true, restaurants: true }, ...changes,
 });
-const deps = (failing?: "flights" | "hotels") => {
+const deps = (failing?: "flights" | "hotels" | "booking") => {
   const { fetchJson } = createFakeGoogle(failing);
-  return { serpapi: createSerpApi("S", fetchJson), trains: createTrains("T", fetchJson), activities: createViator("V", fetchJson) };
+  return { serpapi: createSerpApi("S", fetchJson), trains: createTrains("T", fetchJson, fakeConvert), activities: createViator("V", fetchJson, fakeConvert),
+    transfers: createTransfers("T", fetchJson, fakeConvert), cars: createCars("T", fetchJson, fakeConvert), ferries: createFerries(fakeFerryhopper, fakeConvert) };
 };
 const margins = { vuelos: 5, hoteles: 10, experiencias: 20 };
 
 test("la cotización parte de la opción recomendada, con los márgenes de la agencia", async () => {
   const quote = await buildLiveQuote(trip(), { deps: deps(), margins });
   assert.equal(matchingPreset(quote), "recomendada");
-  // Vuelo 142 € × 3, hotel 118 € × 7 noches, visita 18 € × 3
-  assert.equal(quote.pricing.baseTotal, 426 + 826 + 54);
-  assert.equal(quote.pricing.finalTotal, 426 + 21 + 826 + 83 + 54 + 11);
+  // Vuelo 142 € × 3, hotel 118 € × 7 noches, visita del día: 20 € × 2 y 10 € el menor
+  assert.equal(quote.pricing.baseTotal, 426 + 826 + 50);
+  assert.equal(quote.pricing.finalTotal, 426 + 21 + 826 + 83 + 50 + 10);
   assert.ok([...quote.flights, ...quote.hotels, ...quote.experiences].every((i) => i.source === "api"));
   assert.match(quote.hotels[0].title, /7 noches/);
 });
@@ -49,7 +53,7 @@ test("el margen que pone el agente se conserva al pedir un cambio, y se respetan
   const before = await buildLiveQuote(trip(), { deps: deps(), margins });
   applyTypeMargin(before, "hotel", 25);
   const after = await buildLiveQuote(trip({ margins: currentMargins(before), legs: [leg({ minStars: 5 })] }), { deps: deps(), margins });
-  assert.deepEqual(currentMargins(after), { vuelos: 5, hoteles: 25, experiencias: 20 });
+  assert.deepEqual(currentMargins(after), { vuelos: 5, hoteles: 25, experiencias: 20, transfers: undefined });
   assert.ok(after.hotels.length > 0 && after.hotels.every((h) => /5★/.test(h.title)));
 });
 

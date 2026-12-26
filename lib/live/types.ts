@@ -10,7 +10,14 @@ export interface AutoLeg {
   children: number;
   rooms: number;
   /** Cómo quiere viajar. "any" compara avión y tren. */
-  transport: "flight" | "train" | "any" | "none";
+  transport: "flight" | "train" | "ferry" | "any" | "none";
+  /** Países ISO de dos letras: dicen qué compañías de tren hay que consultar. */
+  originCountry?: string;
+  destinationCountry?: string;
+  /** Régimen mínimo que pide el cliente. */
+  board?: Board;
+  transfers?: boolean; // traslados de llegada y de salida
+  car?: boolean; // coche de alquiler
   destinationCity?: string; // ciudad con estación, si no es la zona del hotel
   originAirport?: string; // IATA; sin él no se buscan vuelos
   destinationAirport?: string;
@@ -22,11 +29,13 @@ export interface AutoLeg {
   food?: string; // "marisco", "sin gluten"
 }
 
+export type Board = "breakfast" | "half" | "full" | "all";
+
 export interface AutoRequest {
   label: string;
   currency: string;
   legs: AutoLeg[];
-  want: { hotels: boolean; activities: boolean; restaurants: boolean };
+  want: { hotels: boolean; activities: boolean; restaurants: boolean; insurance?: boolean };
 }
 
 export interface Journey {
@@ -39,13 +48,23 @@ export interface Journey {
   toName: string;
   departure: string; // HH:MM
   arrival: string;
+  arrivalDate?: string; // si no llega el mismo día
   minutes: number;
   stops: number;
   layovers: { code: string; name: string; minutes: number }[];
   cabin: string;
 }
 
-export type AutoCategory = "flights" | "trains" | "hotels" | "activities" | "restaurants";
+export type AutoCategory =
+  | "flights"
+  | "trains"
+  | "ferries"
+  | "hotels"
+  | "activities"
+  | "restaurants"
+  | "transfers"
+  | "cars"
+  | "insurance";
 
 /** Resultado de una fuente, ya con el total para todos los viajeros del tramo. */
 export interface AutoItem {
@@ -58,6 +77,8 @@ export interface AutoItem {
   calculation: string;
   /** Visible para el cliente. */
   details: { label: string; value: string }[];
+  /** Régimen tal como se le dice al cliente. Sin él, la fuente no lo indica. */
+  board?: string;
   outbound?: Journey;
   inbound?: Journey;
   warnings: string[];
@@ -71,9 +92,11 @@ export interface AutoItem {
     minutes?: number;
     stops?: number;
     rating?: number;
+    ratingMax?: number; // 5 si no se indica
     reviews?: number;
     stars?: number;
     returnToken?: string;
+    tags?: string[]; // rasgos para elegir: "flexible", "superior"
     earlyReturn?: boolean; // la vuelta sale antes de las 10: solo se propone por precio
   };
 }
@@ -101,6 +124,8 @@ export interface LegResults {
   activities: AutoItem[];
   restaurants: Place[];
   sights: Place[];
+  /** Traslados y coche de alquiler. */
+  services: AutoItem[];
   options: Record<OptionId, AutoItem[]>;
 }
 
@@ -116,6 +141,9 @@ export interface TripResults {
   missing: Missing[];
   searches: number;
 }
+
+/** Pasa un importe a la moneda de la cotización. Falla si no hay tipo de cambio. */
+export type Convert = (amount: number, from: string, to: string) => Promise<number>;
 
 /** Hace la llamada HTTP. Separado para poder probar sin red. */
 export type FetchJson = (url: string, init?: RequestInit) => Promise<unknown>;

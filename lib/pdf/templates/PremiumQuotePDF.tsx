@@ -48,7 +48,7 @@ export function PremiumQuotePDF({ quote, branding, variant }: Props) {
         {quote.flights.length > 0 ? (
           <View style={{ marginBottom: 6 }}>
             <Text style={styles.h1}>
-              {quote.flights.some((f) => f.mode === "train") ? "Transporte" : "Vuelos"}
+              {quote.flights.some((f) => f.mode && f.mode !== "flight") ? "Transporte" : "Vuelos"}
             </Text>
             {quote.flights.map((flight) => (
               <FlightBlockPdf
@@ -73,6 +73,25 @@ export function PremiumQuotePDF({ quote, branding, variant }: Props) {
                 branding={branding}
                 styles={styles}
               />
+            ))}
+          </View>
+        ) : null}
+
+        {quote.transfers.length > 0 ? (
+          <View style={{ marginBottom: 6 }}>
+            <Text style={styles.h1}>Traslados y otros servicios</Text>
+            {quote.transfers.map((service) => (
+              <View
+                key={service.id}
+                style={{ marginBottom: 12, padding: 10, border: "1pt solid #e5e7eb", borderRadius: 4 }}
+                wrap={false}
+              >
+                <Text style={styles.h3}>{service.name}</Text>
+                {(service.description ?? "").split(". ").filter(Boolean).map((line) => (
+                  <Text key={line} style={styles.small}>{line}</Text>
+                ))}
+                <Text style={{ ...styles.small, marginTop: 4 }}>Incluido en el total</Text>
+              </View>
             ))}
           </View>
         ) : null}
@@ -112,7 +131,7 @@ export function PremiumQuotePDF({ quote, branding, variant }: Props) {
           </View>
         ) : null}
 
-        <View wrap={false}>
+        <View wrap={false} style={{ marginTop: 10 }}>
           <Text style={styles.h1}>Resumen económico</Text>
           <SummaryBlockPdf quote={quote} variant={variant} styles={styles} branding={branding} />
         </View>

@@ -66,8 +66,12 @@ export function QuoteSummary({ quote, onScrollToCanvas }: Props) {
         ) : null}
         {transfers.length > 0 ? (
           <SummaryLine
-            label="Traslados"
-            value={`${transfers.length} confirmados`}
+            label={quote.live ? "Otros servicios" : "Traslados"}
+            value={
+              quote.live
+                ? `${transfers.length} ${transfers.length === 1 ? "incluido" : "incluidos"}`
+                : `${transfers.length} confirmados`
+            }
           />
         ) : null}
       </div>

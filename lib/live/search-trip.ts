@@ -1,6 +1,9 @@
 // Busca todo lo que pide el viaje y elige económica, recomendada y superior. Sin IA y sin datos de ejemplo.
-import { chooseActivities, chooseHotels, chooseTransport } from "./choose";
+import type { CarTimes } from "./cars";
+import { chooseActivities, chooseHotels, chooseService, chooseTransport } from "./choose";
+import { addMinutes, toHalfHour } from "./clock";
 import type { SerpApi } from "./serpapi";
+import type { TransferRide } from "./transfers";
 import type { AutoCategory, AutoItem, AutoLeg, AutoRequest, LegResults, Missing, OptionId, TripResults } from "./types";
 
 export interface AutoDeps {
@@ -9,8 +12,11 @@ export interface AutoDeps {
   trains?: (leg: AutoLeg, currency: string) => Promise<AutoItem[]>;
   /** Experiencias con precio. Sin clave de Viator se proponen lugares, sin precio. */
   activities?: (leg: AutoLeg, currency: string) => Promise<AutoItem[]>;
+  ferries?: (leg: AutoLeg, currency: string) => Promise<AutoItem[]>;
+  transfers?: (leg: AutoLeg, trip: TransferRide, currency: string) => Promise<AutoItem[]>;
+  cars?: (leg: AutoLeg, times: CarTimes, currency: string) => Promise<AutoItem[]>;
   /** Avisa de cada servicio en cuanto termina, para ir pintando el canvas. */
-  onResults?: (leg: AutoLeg, section: "transport" | "hotels" | "activities", items: AutoItem[], options: Record<OptionId, AutoItem[]>) => void;
+  onResults?: (leg: AutoLeg, section: "transport" | "hotels" | "activities" | "services", items: AutoItem[], options: Record<OptionId, AutoItem[]>) => void;
 }
 
 type Chosen = Partial<Record<OptionId, AutoItem>>;
@@ -60,10 +66,18 @@ export async function searchTrip(request: AutoRequest, deps: AutoDeps): Promise<
         return { list, chosen };
       });
 
-      const [transport, hotels, activities, sights, restaurants] = await Promise.all([
+      // El traslado y el coche necesitan la hora de llegada y el hotel
+      const servicesTask = Promise.all([transportTask, hotelsTask]).then(async ([transport, hotels]) => {
+        const r = await findServices(leg, transport.chosen.recomendada, hotels.chosen.recomendada);
+        if (leg.transfers || leg.car) deps.onResults?.(leg, "services", r.list, r.chosen);
+        return r;
+      });
+
+      const [transport, hotels, activities, services, sights, restaurants] = await Promise.all([
         transportTask,
         hotelsTask,
         activitiesTask,
+        servicesTask,
         want.activities && !deps.activities ? attempt(leg, "activities", () => (searches++, deps.serpapi.sights(leg))) : null,
         want.restaurants ? attempt(leg, "restaurants", () => (searches++, deps.serpapi.restaurants(leg))) : null,
       ]);
@@ -76,10 +90,11 @@ export async function searchTrip(request: AutoRequest, deps: AutoDeps): Promise<
         transport: transport.list,
         hotels: hotels.list,
         activities: activities.list,
+        services: services.list,
         restaurants: restaurants ?? [],
         sights: sights ?? [],
         options: Object.fromEntries(
-          OPTIONS.map((id) => [id, [transport.chosen[id], hotels.chosen[id], ...activities.chosen[id]].filter((i): i is AutoItem => !!i)]),
+          OPTIONS.map((id) => [id, [transport.chosen[id], hotels.chosen[id], ...activities.chosen[id], ...services.chosen[id]].filter((i): i is AutoItem => !!i)]),
         ) as Record<OptionId, AutoItem[]>,
       };
     }),
@@ -90,6 +105,10 @@ export async function searchTrip(request: AutoRequest, deps: AutoDeps): Promise<
   }
 
   async function findTransport(leg: AutoLeg): Promise<{ list: AutoItem[]; chosen: Chosen }> {
+    if (leg.transport === "ferry") {
+      const ferries = await findFerries(leg);
+      return { list: [...ferries].sort((a, b) => a.total - b.total), chosen: chooseTransport(ferries) };
+    }
     const [flights, trains] = await Promise.all([
       leg.transport === "train" ? [] : findFlights(leg),
       leg.transport === "flight" ? [] : findTrains(leg),
@@ -105,7 +124,7 @@ export async function searchTrip(request: AutoRequest, deps: AutoDeps): Promise<
     const completed = new Map(
       await Promise.all(
         unique.map(async (item) =>
-          item.category === "trains"
+          item.category !== "flights"
             ? ([item, item] as const)
             : ([item, await attempt(leg, "flights", () => (searches++, deps.serpapi.withReturn(item, leg, currency)))] as const),
         ),
@@ -117,6 +136,9 @@ export async function searchTrip(request: AutoRequest, deps: AutoDeps): Promise<
         note(leg, "flights", "No hay vuelo de vuelta para esas fechas");
       return { list: [], chosen: {} };
     }
+    for (const item of available)
+      if (item.outbound?.arrivalDate && item.outbound.arrivalDate > leg.startDate)
+        item.warnings = [...item.warnings, "Llega al día siguiente: revisa si sobra la primera noche de hotel"];
     const result: Chosen = {};
     // Si a una opción le falta la vuelta, usa la más barata que sí la tiene
     for (const id of OPTIONS) result[id] = completed.get(chosen[id]!) ?? available[0];
@@ -145,8 +167,71 @@ export async function searchTrip(request: AutoRequest, deps: AutoDeps): Promise<
     }
     const found = await attempt(leg, "trains", () => deps.trains!(leg, currency));
     if (found && !found.length)
-      note(leg, "trains", "No hay trenes con precio de ida y vuelta. Solo se leen Renfe y Ouigo, y Renfe con pocas semanas de antelación");
+      note(leg, "trains", "No hay trenes con precio de ida y vuelta para esas fechas. Puede que la venta aún no esté abierta");
     return found ?? [];
+  }
+
+  async function findFerries(leg: AutoLeg): Promise<AutoItem[]> {
+    if (!deps.ferries || !leg.origin) {
+      note(leg, "ferries", leg.origin ? "La búsqueda de ferris no está disponible" : "Falta el puerto de salida");
+      return [];
+    }
+    const found = await attempt(leg, "ferries", () => deps.ferries!(leg, currency));
+    if (found && !found.length) note(leg, "ferries", "No hay ferris con precio de ida y vuelta para esas fechas");
+    return found ?? [];
+  }
+
+  async function findServices(leg: AutoLeg, transport?: AutoItem, hotel?: AutoItem) {
+    const list: AutoItem[] = [];
+    const chosen: Record<OptionId, AutoItem[]> = { economica: [], recomendada: [], superior: [] };
+    const add = (found: AutoItem[]) => {
+      const choice = chooseService(found);
+      list.push(...found);
+      for (const id of OPTIONS) if (choice[id]) chosen[id].push(choice[id]!);
+    };
+    const { outbound, inbound } = transport ?? {};
+    const lands = outbound ? `${outbound.arrivalDate ?? outbound.date}T${outbound.arrival.padStart(5, "0")}` : null;
+    const leaves = inbound ? `${inbound.date}T${inbound.departure.padStart(5, "0")}` : null;
+    // En avión: salir de la terminal a la llegada y estar dos horas antes a la vuelta
+    const flying = transport?.category === "flights";
+
+    const searches: Promise<void>[] = [];
+    if (leg.transfers) {
+      if (!deps.transfers) note(leg, "transfers", "Falta la clave de Apify para buscar traslados");
+      else if (!outbound || !lands || !leaves) note(leg, "transfers", "Sin vuelo, tren o ferri no sé dónde ni a qué hora es el traslado");
+      else {
+        const kind = flying ? `${outbound.toName} (${outbound.to})` : transport!.category === "trains" ? `Estación de tren, ${outbound.toName}` : `Puerto, ${outbound.toName}`;
+        const trip: TransferRide = {
+          station: kind,
+          lodging: hotel ? `${hotel.title}, ${leg.destination}` : leg.destination,
+          arrival: addMinutes(lands, flying ? 30 : 10),
+          departure: addMinutes(leaves, flying ? -180 : -75),
+        };
+        searches.push(
+          attempt(leg, "transfers", () => deps.transfers!(leg, trip, currency)).then((found) => {
+            if (found && !found.length) note(leg, "transfers", "No hay traslados con precio para ese recorrido");
+            add(found ?? []);
+          }),
+        );
+      }
+    }
+    if (leg.car) {
+      if (!deps.cars) note(leg, "cars", "Falta la clave de Apify para buscar coche de alquiler");
+      else {
+        const times: CarTimes = {
+          pickup: lands ? toHalfHour(addMinutes(lands, 30), "up") : `${leg.startDate}T12:00`,
+          dropoff: leaves ? toHalfHour(addMinutes(leaves, flying ? -150 : -60), "down") : `${leg.endDate}T12:00`,
+        };
+        searches.push(
+          attempt(leg, "cars", () => deps.cars!(leg, times, currency)).then((found) => {
+            if (found && !found.length) note(leg, "cars", "No hay coches con plazas suficientes para esas fechas");
+            add(found ?? []);
+          }),
+        );
+      }
+    }
+    await Promise.all(searches);
+    return { list, chosen };
   }
 
   async function findHotels(leg: AutoLeg): Promise<{ list: AutoItem[]; chosen: Chosen }> {

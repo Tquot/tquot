@@ -8,8 +8,19 @@ export const LiveMarginsSchema = z.object({
   vuelos: percent.optional(),
   hoteles: percent.optional(),
   experiencias: percent.optional(),
+  transfers: percent.optional(),
 });
 export type LiveMargins = z.infer<typeof LiveMarginsSchema>;
+
+/** Servicio que pone la agencia con su propia tarifa: seguro, guía, visado... */
+export const LiveExtraSchema = z.object({
+  kind: z.enum(["seguro", "guia", "traslado", "otro"]),
+  title: z.string().trim().min(1).max(200),
+  unit: z.number().min(0).max(1_000_000),
+  per: z.enum(["total", "persona", "persona_dia"]),
+  marginPercent: percent,
+});
+export type LiveExtra = z.infer<typeof LiveExtraSchema>;
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -18,7 +29,9 @@ export const LiveTripSchema = z.object({
   /** Petición original y cambios pedidos después. Se relee entera en cada cambio. */
   text: z.string().max(20_000),
   margins: LiveMarginsSchema.optional(),
-  want: z.object({ hotels: z.boolean(), activities: z.boolean(), restaurants: z.boolean() }),
+  /** Servicios añadidos a mano. Se recalculan si cambian viajeros o días. */
+  extras: z.array(LiveExtraSchema).max(30).optional(),
+  want: z.object({ hotels: z.boolean(), activities: z.boolean(), restaurants: z.boolean(), insurance: z.boolean().optional() }),
   legs: z
     .array(
       z.object({
@@ -34,7 +47,12 @@ export const LiveTripSchema = z.object({
         children: z.number().int().min(0).max(30),
         childrenAges: z.array(z.number().int().min(0).max(17)).optional(),
         rooms: z.number().int().min(1).max(50),
-        transport: z.enum(["flight", "train", "any", "none"]),
+        transport: z.enum(["flight", "train", "ferry", "any", "none"]),
+        originCountry: z.string().regex(/^[A-Z]{2}$/).optional(),
+        destinationCountry: z.string().regex(/^[A-Z]{2}$/).optional(),
+        board: z.enum(["breakfast", "half", "full", "all"]).optional(),
+        transfers: z.boolean().optional(),
+        car: z.boolean().optional(),
         directOnly: z.boolean().optional(),
         minStars: z.number().int().min(2).max(5).optional(),
         accessible: z.boolean().optional(),

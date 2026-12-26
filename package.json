@@ -8,7 +8,8 @@
     "build:airports": "node scripts/build-airports.mjs",
     "start": "next start",
     "lint": "next lint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "probar-fuentes": "vitest run --config vitest.fuentes.config.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.85",

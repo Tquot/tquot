@@ -161,6 +161,7 @@ export async function POST(req: NextRequest) {
           const liveQuote = await buildLiveQuote(liveTrip.data, {
             deps: liveSources(),
             margins: await loadAgencyMargins(supabase, auth.user.id),
+            baseCurrency,
             onEvent: send,
           });
           send({

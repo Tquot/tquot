@@ -43,10 +43,10 @@ export function PublicQuoteView({ quote, branding }: Props) {
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
         <PublicItemList title="Hoteles" items={hotels} />
         <PublicItemList
-          title={flights.some((f) => f.flightDetails?.mode === "train") ? "Transporte" : "Vuelos"}
+          title={flights.some((f) => f.flightDetails?.mode && f.flightDetails.mode !== "flight") ? "Transporte" : "Vuelos"}
           items={flights}
         />
-        <PublicItemList title="Traslados" items={transfers} />
+        <PublicItemList title={quote.live ? "Traslados y otros servicios" : "Traslados"} items={transfers} />
         <PublicItemList title="Experiencias" items={experiences} />
 
         {quote.live ? (

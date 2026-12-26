@@ -2,13 +2,15 @@
 import type { HotelLevel, ParsedTripInput } from "@/lib/quotes/build-quote";
 import type { Assumption } from "@/lib/parser/defaults";
 import type { ReadRequest, ReadResult } from "./read-request";
-import { LiveMarginsSchema, LiveTripSchema, type LiveMargins } from "./trip";
+import { z } from "zod";
+import { LiveExtraSchema, LiveMarginsSchema, LiveTripSchema, type LiveExtra, type LiveMargins } from "./trip";
 
 export interface LiveParseInput {
   text: string;
   previousText?: string;
   previousQuestions?: string[];
   margins?: unknown;
+  extras?: unknown;
 }
 
 export type LiveParseResult =
@@ -27,7 +29,10 @@ export function joinRequest({ text, previousText, previousQuestions }: LiveParse
 export async function parseLive(input: LiveParseInput, read: ReadRequest): Promise<LiveParseResult> {
   const text = joinRequest(input);
   const result = await read(text);
-  const margins = LiveMarginsSchema.safeParse(input.margins).data;
+  const kept = {
+    margins: LiveMarginsSchema.safeParse(input.margins).data,
+    extras: z.array(LiveExtraSchema).safeParse(input.extras).data,
+  };
   const assumptions = result.assumptions.map((label, i): Assumption => ({
     field: `live.${i}`,
     label,
@@ -39,15 +44,15 @@ export async function parseLive(input: LiveParseInput, read: ReadRequest): Promi
     return {
       status: "needs_input",
       questions: result.questions,
-      partial: { liveText: text, ...(margins ? { liveMargins: margins } : {}), ...(leg ? { destination: leg.destination, origin: leg.origin } : {}) },
+      partial: { liveText: text, ...(kept.margins ? { liveMargins: kept.margins } : {}), ...(kept.extras ? { liveExtras: kept.extras } : {}), ...(leg ? { destination: leg.destination, origin: leg.origin } : {}) },
       assumptions,
     };
   }
-  return { status: "ready", parsed: toParsedTripInput(result, text, margins), assumptions };
+  return { status: "ready", parsed: toParsedTripInput(result, text, kept), assumptions };
 }
 
-function toParsedTripInput(result: ReadResult, text: string, margins?: LiveMargins): ParsedTripInput {
-  const live = LiveTripSchema.parse({ label: result.label, text, margins, want: result.want, legs: result.legs });
+function toParsedTripInput(result: ReadResult, text: string, kept: { margins?: LiveMargins; extras?: LiveExtra[] }): ParsedTripInput {
+  const live = LiveTripSchema.parse({ label: result.label, text, ...kept, want: result.want, legs: result.legs });
   const [first] = live.legs;
   const levels: Record<number, HotelLevel> = { 2: "budget", 3: "budget", 4: "premium", 5: "luxury" };
   return {

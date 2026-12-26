@@ -263,7 +263,7 @@ function HotelQuoteItemExpanded({
         </legend>
         {item.agentInfo ? (
           <p className="text-sm text-tquot-muted">
-            Por confirmar: el precio de internet no indica el régimen
+            {item.board ?? "Por confirmar: la fuente no indica el régimen"}
           </p>
         ) : hasLiveBoards ? (
           <BoardChips
@@ -323,7 +323,7 @@ function HotelQuoteItemExpanded({
         <div>
           <dt className="text-xs text-tquot-muted">{t.hotelRoomType}</dt>
           <dd className="font-medium text-tquot-text">
-            {item.agentInfo ? "Por confirmar" : (roomType ?? t.hotelRoomTypeUnknown)}
+            {item.agentInfo ? (item.board ? "Según la fuente" : "Por confirmar") : (roomType ?? t.hotelRoomTypeUnknown)}
           </dd>
         </div>
         <div>
@@ -1044,7 +1044,7 @@ function FlightDirectionTable({
   const columnLabels =
     locale === "es"
       ? {
-          airline: "Aerolínea",
+          airline: "Compañía",
           route: "Ruta",
           duration: "Duración",
           price: "Precio",
@@ -1204,7 +1204,7 @@ function QuoteItemCard({
               </label>
             ) : null}
             <span className="rounded-full border border-tquot-border bg-tquot-bg px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-tquot-muted">
-              {typeLabels[item.type]}
+              {item.extra ? "Servicio" : item.choice?.endsWith(":cars") ? "Coche" : typeLabels[item.type]}
             </span>
             {isSelectable && !isIndependent ? (
               <span
@@ -1688,7 +1688,12 @@ export function QuoteItemsSection({
   return (
     <section>
       <SectionHeading eyebrow={eyebrow} title={title} subtitle={subtitle} />
-      <div className="grid max-h-[60vh] grid-cols-1 gap-4 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+      <div
+        className={`grid max-h-[60vh] grid-cols-1 gap-4 overflow-y-auto ${
+          // Traslados y coches llevan horarios y lugares: necesitan el ancho entero
+          items.some((item) => item.choice || item.extra) ? "" : "sm:grid-cols-2 lg:grid-cols-3"
+        }`}
+      >
         {renderQuoteItemList(items, {
           onSelectItem,
           onToggleItem,

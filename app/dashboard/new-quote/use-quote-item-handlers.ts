@@ -21,8 +21,8 @@ import {
   type CompareHotelState,
 } from "./quote-comparator";
 import { cloneQuote, allQuoteItems } from "./quote-shared";
-import { applyPreset, applyTypeMargin } from "@/lib/live/adjust";
-import type { LivePreset } from "@/lib/live/trip";
+import { addExtra, applyPreset, applyTypeMargin } from "@/lib/live/adjust";
+import type { LiveExtra, LivePreset } from "@/lib/live/trip";
 
 type UseQuoteItemHandlersParams = {
   quote: Quote | null;
@@ -252,7 +252,18 @@ export function useQuoteItemHandlers({
     [quote, updateQuote],
   );
 
+  const handleAddExtra = useCallback(
+    (extra: LiveExtra) => {
+      if (!quote) return;
+      const next = cloneQuote(quote);
+      addExtra(next, extra);
+      updateQuote(next);
+    },
+    [quote, updateQuote],
+  );
+
   return {
+    handleAddExtra,
     handlePreset,
     handleTypeMargin,
     handleSelectQuoteItem,

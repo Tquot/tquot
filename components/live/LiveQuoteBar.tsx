@@ -3,7 +3,8 @@
 import type { Quote, QuoteItemType } from "@/lib/quotes/build-quote";
 import { getItemMarginPercent } from "@/lib/quotes/build-quote";
 import { matchingPreset, PRESET_NAMES, presetTotal } from "@/lib/live/adjust";
-import type { LivePreset } from "@/lib/live/trip";
+import type { LiveExtra, LivePreset } from "@/lib/live/trip";
+import { AddServiceForm } from "./AddServiceForm";
 import { formatMoney } from "@/lib/live/money";
 
 const PRESETS: LivePreset[] = ["economica", "recomendada", "superior"];
@@ -13,18 +14,23 @@ interface Props {
   quote: Quote;
   onPreset: (preset: LivePreset) => void;
   onTypeMargin: (type: QuoteItemType, percent: number) => void;
+  onAddExtra: (extra: LiveExtra) => void;
 }
 
 /** Las tres opciones, los márgenes de toda la cotización y lo que falta por resolver. */
-export function LiveQuoteBar({ quote, onPreset, onTypeMargin }: Props) {
+export function LiveQuoteBar({ quote, onPreset, onTypeMargin, onAddExtra }: Props) {
   const live = quote.live;
   if (!live) return null;
   const active = matchingPreset(quote);
   const old = Date.now() - Date.parse(live.searchedAt) > HOURS_24;
+  // El aviso del seguro desaparece al añadirlo
+  const insured = quote.transfers.some((t) => t.extra?.kind === "seguro" && !t.alternative);
+  const missing = live.missing.filter((m) => m.category !== "insurance" || !insured);
   const groups = [
-    { type: "flight" as const, label: quote.flights.some((f) => f.flightDetails?.mode === "train") ? "Transporte" : "Vuelos", items: quote.flights },
+    { type: "flight" as const, label: quote.flights.some((f) => f.flightDetails?.mode && f.flightDetails.mode !== "flight") ? "Transporte" : "Vuelos", items: quote.flights },
     { type: "hotel" as const, label: "Hoteles", items: quote.hotels },
     { type: "experience" as const, label: "Experiencias", items: quote.experiences },
+    { type: "transfer" as const, label: "Traslados y coche", items: quote.transfers.filter((t) => !t.extra) },
   ].filter((g) => g.items.length > 0);
 
   return (
@@ -88,11 +94,17 @@ export function LiveQuoteBar({ quote, onPreset, onTypeMargin }: Props) {
         </div>
       </div>
 
-      {live.missing.length > 0 ? (
+      <AddServiceForm
+        onAdd={onAddExtra}
+        currency={quote.pricing.currency}
+        startWith={missing.some((m) => m.category === "insurance") ? "seguro" : undefined}
+      />
+
+      {missing.length > 0 ? (
         <div className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <p className="font-semibold">Revisa esto antes de enviarla</p>
           <ul className="mt-1 space-y-1">
-            {live.missing.map((m) => (
+            {missing.map((m) => (
               <li key={`${m.legId}${m.category}`}>
                 {m.destination}: {m.reason}.
               </li>

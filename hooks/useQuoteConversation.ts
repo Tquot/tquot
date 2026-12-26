@@ -19,7 +19,7 @@ import { useQuoteBuilder } from "@/hooks/useQuoteBuilder";
 import { useRefinementPlan } from "@/hooks/useRefinementPlan";
 import { useRefinement } from "@/hooks/useRefinement";
 import type { AirportFlightChoices, Quote } from "@/lib/quotes/build-quote";
-import { currentMargins } from "@/lib/live/adjust";
+import { currentExtras, currentMargins } from "@/lib/live/adjust";
 import { isQuoteDemoBuild } from "@/lib/onboarding/demo-flag";
 import { buildDemoParsedForStore } from "@/lib/onboarding/demo-parsed";
 
@@ -92,6 +92,7 @@ export function useQuoteConversation({ run = true }: { run?: boolean } = {}) {
           previousPartial: {
             liveText: parsed.live.text,
             liveMargins: currentMargins(currentQuote as Quote),
+            liveExtras: currentExtras(currentQuote as Quote),
           },
         });
         return;

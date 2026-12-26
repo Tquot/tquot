@@ -1,5 +1,6 @@
 // Google Flights y Google Hotels a través de SerpApi. No interviene ningún modelo de IA.
 // Documentación: https://serpapi.com/google-flights-api y https://serpapi.com/google-hotels-api
+import { bookingHotels } from "./booking";
 import { formatMoney, nightsBetween, round2 } from "./money";
 import type { AutoItem, AutoLeg, FetchJson, Journey, Place } from "./types";
 
@@ -184,6 +185,18 @@ export function createSerpApi(apiKey: string, fetchJson: FetchJson): SerpApi {
     },
 
     async hotels(leg, currency) {
+      // Booking da el total del grupo y el régimen. Google queda de reserva
+      try {
+        const found = await bookingHotels(search, leg, currency);
+        if (found.length) return found;
+      } catch (error) {
+        console.error("[hoteles]", (error as Error).message);
+      }
+      return googleHotels(leg, currency);
+    },
+  };
+
+  async function googleHotels(leg: AutoLeg, currency: string): Promise<AutoItem[]> {
       const nights = nightsBetween(leg.startDate, leg.endDate);
       // Google da el precio de una habitación: se busca la ocupación de una y se multiplica
       const adults = Math.ceil(leg.adults / leg.rooms);
@@ -211,7 +224,7 @@ export function createSerpApi(apiKey: string, fetchJson: FetchJson): SerpApi {
           if (!p.name || perRoom <= 0) return [];
           if (leg.minStars && p.extracted_hotel_class && p.extracted_hotel_class < leg.minStars) return [];
           const perNight = p.rate_per_night?.extracted_lowest;
-          const warnings = [...shared];
+          const warnings = ["El precio no indica el régimen: compruébalo en la web", ...shared];
           // El total y el precio por noche tienen que cuadrar; si no, lo mira una persona
           if (perNight && Math.abs(perNight * nights - perRoom) > Math.max(nights, perRoom * 0.03))
             warnings.push("El total y el precio por noche no cuadran: compruébalo en la web");
@@ -250,8 +263,7 @@ export function createSerpApi(apiKey: string, fetchJson: FetchJson): SerpApi {
             },
           }];
         });
-    },
-  };
+  }
 }
 
 function airlines(f: GoogleFlight): string {
@@ -272,6 +284,7 @@ function journey(f: GoogleFlight): Journey {
     toName: last.arrival_airport.name,
     departure: first.departure_airport.time.split(" ")[1],
     arrival: last.arrival_airport.time.split(" ")[1],
+    arrivalDate: last.arrival_airport.time.split(" ")[0],
     minutes: f.total_duration,
     stops: f.flights.length - 1,
     layovers: (f.layovers ?? []).map((l) => ({ code: l.id, name: l.name ?? l.id, minutes: l.duration ?? 0 })),

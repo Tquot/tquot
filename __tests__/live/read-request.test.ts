@@ -46,3 +46,11 @@ test("la lectura hace una sola llamada, con la fecha de hoy y un esquema cerrado
   assert.equal(REQUEST_SCHEMA.additionalProperties, false);
   await assert.rejects(reader("  "), /Pega la petición/);
 });
+
+test("traslados, coche, régimen, seguro y país llegan a la búsqueda", () => {
+  const result = checkRequest(read({ transfers: true, car: true, board: "half", originCountry: "ES", destinationCountry: "es" }, { insurance: true }), TEXT, today);
+  const [leg] = result.legs;
+  assert.deepEqual([leg.transfers, leg.car, leg.board, leg.originCountry, leg.destinationCountry], [true, true, "half", "ES", undefined]);
+  assert.equal(result.want.insurance, true);
+  assert.equal(checkRequest(read({ board: "not_said" }), TEXT, today).legs[0].board, undefined);
+});

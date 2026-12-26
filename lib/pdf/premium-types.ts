@@ -11,7 +11,7 @@ export interface PremiumPdfHotel extends Hotel {
 }
 
 export interface PremiumPdfFlight extends Flight {
-  mode?: "flight" | "train";
+  mode?: "flight" | "train" | "ferry";
   returnLeg?: {
     departureDate: string;
     origin: string;

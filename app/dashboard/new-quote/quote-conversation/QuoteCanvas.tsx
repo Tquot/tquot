@@ -189,7 +189,7 @@ export function QuoteCanvas({
   const showSkeleton = isBuilding && status === "building";
   const completeQuote = isCompleteQuote(quote) ? quote : null;
   const hasTrains = sectionItems(quote, "flights").some(
-    (item) => item.flightDetails?.mode === "train",
+    (item) => item.flightDetails?.mode && item.flightDetails.mode !== "flight",
   );
   const flightsTitle = hasTrains ? "Transporte" : t.sectionFlightsTitle;
   const progressSections = buildProgressSections(
@@ -234,7 +234,7 @@ export function QuoteCanvas({
       render: () => (
         <QuoteItemsSection
           eyebrow={t.sectionTransfersEyebrow}
-          title={t.sectionTransfersTitle}
+          title={completeQuote?.live ? "Traslados, coche y otros servicios" : t.sectionTransfersTitle}
           items={sectionItems(quote, "transfers")}
           selectionMode="independent"
           onToggleItem={handlers.handleToggleTransferItem}
@@ -294,6 +294,7 @@ export function QuoteCanvas({
           quote={completeQuote}
           onPreset={handlers.handlePreset}
           onTypeMargin={handlers.handleTypeMargin}
+          onAddExtra={handlers.handleAddExtra}
         />
       ) : null}
 

@@ -13,7 +13,7 @@ export function AgentNotes({ item }: { item: QuoteItem }) {
     <div className="mt-3 space-y-2 text-sm" onClick={(event) => event.stopPropagation()}>
       <p className="text-tquot-muted">
         {info.source}: {info.calculation}
-        {info.rating ? `. Nota ${String(info.rating).replace(".", ",")} con ${info.reviews ?? 0} opiniones` : ""}
+        {info.rating ? `. Nota ${String(info.rating).replace(".", ",")} sobre ${info.ratingMax ?? 5} con ${info.reviews ?? 0} opiniones` : ""}
       </p>
       {info.otherPrices.length > 1 ? (
         <p className="text-tquot-muted">

@@ -1,6 +1,6 @@
 // Lee el correo o WhatsApp del cliente. Es la única llamada a Claude de la cotización automática.
 import { normalizeText as normalize } from "./money";
-import type { AutoLeg } from "./types";
+import type { AutoLeg, AutoRequest, Board } from "./types";
 
 export const READER_MODEL = process.env.READER_MODEL ?? "claude-haiku-5-5";
 const MAX_CHARS = 12_000;
@@ -8,7 +8,7 @@ const MAX_CHARS = 12_000;
 export interface ReadResult {
   label: string;
   legs: AutoLeg[];
-  want: { hotels: boolean; activities: boolean; restaurants: boolean };
+  want: AutoRequest["want"];
   /** Lo que hay que preguntar antes de buscar. Vacío: se puede cotizar ya. */
   questions: string[];
   /** Lo que se ha dado por supuesto. No frena la cotización, pero el agente lo ve. */
@@ -33,15 +33,18 @@ export const REQUEST_SCHEMA = object({
   hotels: { type: "boolean" },
   activities: { type: "boolean" },
   restaurants: { type: "boolean" },
+  insurance: { type: "boolean" },
   otherServices: { type: "array", items: string },
   legs: {
     type: "array",
     items: object({
       origin: nullable("string"),
       originAirport: nullable("string"),
+      originCountry: nullable("string"),
       destination: string,
       destinationCity: nullable("string"),
       destinationAirport: nullable("string"),
+      destinationCountry: nullable("string"),
       startDate: nullable("string"),
       endDate: nullable("string"),
       datesEvidence: nullable("string"),
@@ -50,7 +53,10 @@ export const REQUEST_SCHEMA = object({
       childrenAges: { type: "array", items: { type: "integer" } },
       travelersEvidence: nullable("string"),
       rooms: nullable("integer"),
-      transport: { type: "string", enum: ["flight", "train", "any", "none"] },
+      transport: { type: "string", enum: ["flight", "train", "ferry", "any", "none"] },
+      transfers: { type: "boolean" },
+      car: { type: "boolean" },
+      board: { type: "string", enum: ["not_said", "breakfast", "half", "full", "all"] },
       directOnly: { type: "boolean" },
       minStars: nullable("integer"),
       accessible: { type: "boolean" },
@@ -70,16 +76,20 @@ Reglas:
 - destination: la zona donde quieren alojarse, con provincia, isla o país si ayuda a buscarla ("Playa Blanca, Lanzarote").
 - destinationCity: la ciudad con estación o aeropuerto si no coincide con la zona. Si coincide, null.
 - originAirport y destinationAirport: código IATA del aeropuerto comercial más cercano y habitual. Si no hay uno claro, null.
+- originCountry y destinationCountry: código ISO de dos letras del país ("ES", "FR").
 - startDate y endDate: YYYY-MM-DD. Resuelve fechas relativas y años con la fecha de hoy; la fecha es siempre futura. Si solo dice el mes o una duración, null.
 - datesEvidence y travelersEvidence: la frase literal de la petición de la que salen, copiada carácter a carácter.
 - adults: personas de 12 años o más. children: menores de 12. Si dice niños sin edad, cuéntalos en children y deja childrenAges vacío.
 - rooms: solo si lo dice. Si no, null.
-- transport: "flight" si pide avión o hace falta para llegar; "train" si pide tren; "any" si no lo dice y el viaje es entre ciudades peninsulares de España con tren; "none" si va por su cuenta o en coche propio.
+- transport: "flight" si pide avión o hace falta para llegar; "train" si pide tren; "ferry" si pide barco o ferri; "any" si no lo dice y el viaje es entre ciudades unidas por tren en menos de seis horas; "none" si va por su cuenta o en coche propio.
+- transfers: true si pide traslados desde o hasta el aeropuerto, la estación o el puerto. car: true si pide coche de alquiler. Si no los pide, false.
+- board: el régimen que pide: "breakfast" desayuno, "half" media pensión, "full" pensión completa, "all" todo incluido. Si no lo dice, "not_said".
+- insurance: true si pide seguro de viaje o de cancelación.
 - hotels: true salvo que diga que no necesita alojamiento o que vuelve en el día.
 - activities y restaurants: true si pide actividades, excursiones, visitas, planes, o sitios donde comer, o si pide el viaje completo. Si no, false.
 - interests: pocas palabras para buscar ("enoturismo", "museos"). food: tipo de cocina o dieta, si lo dice.
 - accessible: true si alguna persona necesita accesibilidad (silla de ruedas, movilidad reducida u otra necesidad de accesibilidad).
-- otherServices: lo que pide y no encaja en lo anterior: traslados, coche de alquiler, ferri, seguro, guía.`;
+- otherServices: lo que pide y no encaja en lo anterior: guía, visado, entradas concretas.`;
 
 export function createReader(client: MessagesClient, now: () => Date = () => new Date()): ReadRequest {
   return async (text) => {
@@ -105,13 +115,16 @@ export interface RawRequest {
   hotels: boolean;
   activities: boolean;
   restaurants: boolean;
+  insurance?: boolean;
   otherServices: string[];
   legs: {
     origin: string | null;
     originAirport: string | null;
+    originCountry?: string | null;
     destination: string;
     destinationCity: string | null;
     destinationAirport: string | null;
+    destinationCountry?: string | null;
     startDate: string | null;
     endDate: string | null;
     datesEvidence: string | null;
@@ -121,6 +134,9 @@ export interface RawRequest {
     travelersEvidence: string | null;
     rooms: number | null;
     transport: AutoLeg["transport"];
+    transfers?: boolean;
+    car?: boolean;
+    board?: Board | "not_said";
     directOnly: boolean;
     minStars: number | null;
     accessible: boolean;
@@ -136,6 +152,7 @@ export function checkRequest(raw: RawRequest, text: string, today: Date): ReadRe
   const source = normalize(text);
   const literal = (evidence: string | null) => !!evidence?.trim() && source.includes(normalize(evidence));
   const iata = (code: string | null) => (code && /^[A-Z]{3}$/.test(code) ? code : undefined);
+  const country = (code: string | null | undefined) => (code && /^[A-Z]{2}$/.test(code) ? code : undefined);
   const isDate = (d: string | null): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
   const now = today.toISOString().slice(0, 10);
 
@@ -174,6 +191,11 @@ export function checkRequest(raw: RawRequest, text: string, today: Date): ReadRe
       childrenAges: (l.childrenAges ?? []).filter((a: number) => a >= 0 && a < 18),
       rooms,
       transport: l.transport,
+      originCountry: country(l.originCountry),
+      destinationCountry: country(l.destinationCountry),
+      transfers: l.transfers ?? false,
+      car: l.car ?? false,
+      board: l.board && l.board !== "not_said" ? l.board : undefined,
       directOnly: l.directOnly,
       minStars: l.minStars && l.minStars >= 2 && l.minStars <= 5 ? l.minStars : undefined,
       accessible: l.accessible,
@@ -182,11 +204,11 @@ export function checkRequest(raw: RawRequest, text: string, today: Date): ReadRe
     };
   });
 
-  if (raw.otherServices?.length) assumptions.push(`También pide ${raw.otherServices.join(", ")}: añádelo a mano`);
+  if (raw.otherServices?.length) assumptions.push(`También pide ${raw.otherServices.join(", ")}: ponlo en «Añadir servicio»`);
   return {
     label: raw.clientName || (legs[0] ? `Viaje a ${legs[0].destination}` : "Viaje"),
     legs,
-    want: { hotels: raw.hotels, activities: raw.activities, restaurants: raw.restaurants },
+    want: { hotels: raw.hotels, activities: raw.activities, restaurants: raw.restaurants, insurance: raw.insurance ?? false },
     questions,
     assumptions,
   };
