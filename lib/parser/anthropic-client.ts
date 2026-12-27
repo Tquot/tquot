@@ -6,7 +6,8 @@ if (!process.env["ANTHROPIC_API_KEY"]) {
 }
 
 export const client = new Anthropic({
-  apiKey: process.env["ANTHROPIC_API_KEY"] || "",
+  // Al pegar la clave se cuelan espacios, saltos de línea o comillas
+  apiKey: (process.env["ANTHROPIC_API_KEY"] ?? "").trim().replace(/^["']|["']$/g, ""),
 });
 
 export const CLAUDE_MODEL = process.env.CLAUDE_MODEL ?? "claude-sonnet-4-6";

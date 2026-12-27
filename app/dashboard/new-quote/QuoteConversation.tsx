@@ -22,6 +22,7 @@ import {
 } from "./quote-pdf";
 import { useQuoteItemHandlers } from "./use-quote-item-handlers";
 import { buildDemoParsedForStore } from "@/lib/onboarding/demo-parsed";
+import { SourcesStatus } from "@/components/live/SourcesStatus";
 import { setQuoteDemoFlag, isQuoteDemoBuild } from "@/lib/onboarding/demo-flag";
 
 function isCompleteQuote(quote: Partial<Quote> | Quote | null): quote is Quote {
@@ -288,6 +289,8 @@ export function QuoteConversation({
           onClientPdf={() => void handleClientPdf()}
         />
       )}
+
+      {embedded ? null : <SourcesStatus />}
 
       {error ? (
         <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:px-6">
